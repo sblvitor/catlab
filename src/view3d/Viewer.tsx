@@ -1,10 +1,12 @@
 import { Bounds, Edges, Grid, OrbitControls } from "@react-three/drei";
-import { Canvas } from "@react-three/fiber";
-import { useEffect, useMemo, type ReactNode } from "react";
+import { Canvas, type EventHandlers, type ThreeEvent } from "@react-three/fiber";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import * as THREE from "three";
 import type { Catalog } from "../model/catalog";
-import { lookup, type Project, type Wall, type WallRect, type WallSide } from "../model/project";
-import { pieceRect } from "../model/geometry";
+import { apply, type Command } from "../model/commands";
+import { pieceRect, slideOnWall } from "../model/geometry";
+import type { PieceId } from "../model/ids";
+import { lookup, type Piece, type Project, type Wall, type WallRect, type WallSide } from "../model/project";
 import { planToWorld, sideSign, wallFrame, wallMesh, type WallStructure } from "./wallGeometry";
 
 const colors = {
@@ -17,75 +19,137 @@ const colors = {
 
 const faceMaterial = { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 } as const;
 
-export function Viewer({ project, catalog }: { project: Project; catalog: Catalog }) {
+type PieceDrag = { pieceId: PieceId; grab: { offset: number; elevation: number }; mount: Piece["mount"] };
+
+export function Viewer({ project, catalog, execute }: { project: Project; catalog: Catalog; execute: (command: Command) => void }) {
+  const [drag, setDrag] = useState<PieceDrag | null>(null);
+  const [hovered, setHovered] = useState<PieceId | null>(null);
+  const shown = useMemo(
+    () => (drag === null ? project : apply(project, { type: "movePiece", pieceId: drag.pieceId, mount: drag.mount })),
+    [project, drag],
+  );
+  const dragging = drag !== null;
+  useEffect(() => {
+    if (!dragging) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setDrag(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [dragging]);
+
+  const startDrag = (piece: Piece) => (event: ThreeEvent<PointerEvent>) => {
+    if (event.button !== 0) return;
+    const at = pointOnFace(project, piece.mount, event.ray);
+    if (at === null) return;
+    event.stopPropagation();
+    (event.target as Element).setPointerCapture(event.pointerId);
+    const { offset, elevation } = piece.mount;
+    setDrag({ pieceId: piece.id, grab: { offset: at.offset - offset, elevation: at.elevation - elevation }, mount: piece.mount });
+  };
+  const slide = (current: PieceDrag, ray: THREE.Ray): Piece["mount"] => {
+    const at = pointOnFace(project, current.mount, ray);
+    if (at === null) return current.mount;
+    const { size } = lookup(catalog, lookup(project.pieces, current.pieceId).typeId);
+    const wall = lookup(project.walls, current.mount.wallId);
+    const { grab } = current;
+    return { ...current.mount, ...slideOnWall(project, wall, size, at.offset - grab.offset, at.elevation - grab.elevation) };
+  };
+  const moveDrag = (event: ThreeEvent<PointerEvent>) => {
+    if (drag !== null) setDrag({ ...drag, mount: slide(drag, event.ray) });
+  };
+  const endDrag = (event: ThreeEvent<PointerEvent>) => {
+    if (drag === null) return;
+    (event.target as Element).releasePointerCapture(event.pointerId);
+    setDrag(null);
+    execute({ type: "movePiece", pieceId: drag.pieceId, mount: slide(drag, event.ray) });
+  };
+
   const center = useMemo(() => {
     const box = new THREE.Box3();
-    for (const node of Object.values(project.nodes)) box.expandByPoint(new THREE.Vector3(...planToWorld(node.at.x, node.at.y, 0)));
+    for (const node of Object.values(shown.nodes)) box.expandByPoint(new THREE.Vector3(...planToWorld(node.at.x, node.at.y, 0)));
     return box.isEmpty() ? new THREE.Vector3() : box.getCenter(new THREE.Vector3());
-  }, [project.nodes]);
+  }, [shown.nodes]);
   const structure: WallStructure = useMemo(
-    () => ({ nodes: project.nodes, walls: project.walls, openings: project.openings }),
-    [project.nodes, project.walls, project.openings],
+    () => ({ nodes: shown.nodes, walls: shown.walls, openings: shown.openings }),
+    [shown.nodes, shown.walls, shown.openings],
   );
 
   return (
-    <Canvas orthographic camera={{ position: [center.x + 8, 9, center.z + 10], zoom: 100, near: 0.1, far: 1000 }}>
-      <color attach="background" args={[colors.background]} />
-      <ambientLight intensity={1.6} />
-      <directionalLight position={[4, 10, 6]} intensity={1.4} />
-      <Grid
-        args={[20, 20]}
-        cellSize={0.1}
-        cellThickness={0.5}
-        cellColor="#dcdcd8"
-        sectionSize={1}
-        sectionThickness={1}
-        sectionColor="#b4b4ae"
-        fadeDistance={1000}
-      />
-      <Bounds fit clip margin={1.2}>
-        {Object.values(project.walls).map((wall) => (
-          <WallSolid key={wall.id} structure={structure} wall={wall} />
-        ))}
-      </Bounds>
-      {Object.values(project.pieces).map((piece) => {
-        const type = lookup(catalog, piece.typeId);
-        const { wallId, side } = piece.mount;
-        return (
-          <WallBox
-            key={piece.id}
-            project={project}
-            wall={lookup(project.walls, wallId)}
-            side={side}
-            rect={pieceRect(piece, type)}
-            depth={type.size.depth}
-          >
-            <meshLambertMaterial color={colors.piece} {...faceMaterial} />
-            <Edges color={colors.edge} />
-          </WallBox>
-        );
-      })}
-      {Object.values(project.zones).map((zone) =>
-        zone.kind === "wall" ? (
-          <WallBox
-            key={zone.id}
-            project={project}
-            wall={lookup(project.walls, zone.wallId)}
-            side={zone.side}
-            rect={zone.rect}
-            depth={2}
-            gap={2}
-          >
-            <meshBasicMaterial color={colors.zone} transparent opacity={0.35} depthWrite={false} />
-            <Edges color={colors.zone} />
-          </WallBox>
-        ) : (
-          <FloorZone key={zone.id} polygon={zone.polygon} />
-        ),
-      )}
-      <OrbitControls makeDefault />
-    </Canvas>
+    <div className={`h-full w-full ${dragging ? "cursor-grabbing" : hovered !== null ? "cursor-grab" : ""}`}>
+      <Canvas orthographic camera={{ position: [center.x + 8, 9, center.z + 10], zoom: 100, near: 0.1, far: 1000 }}>
+        <color attach="background" args={[colors.background]} />
+        <ambientLight intensity={1.6} />
+        <directionalLight position={[4, 10, 6]} intensity={1.4} />
+        <Grid
+          args={[20, 20]}
+          cellSize={0.1}
+          cellThickness={0.5}
+          cellColor="#dcdcd8"
+          sectionSize={1}
+          sectionThickness={1}
+          sectionColor="#b4b4ae"
+          fadeDistance={1000}
+        />
+        <Bounds fit clip margin={1.2}>
+          {Object.values(shown.walls).map((wall) => (
+            <WallSolid key={wall.id} structure={structure} wall={wall} />
+          ))}
+        </Bounds>
+        {Object.values(shown.pieces).map((piece) => {
+          const type = lookup(catalog, piece.typeId);
+          const { wallId, side } = piece.mount;
+          return (
+            <WallBox
+              key={piece.id}
+              project={shown}
+              wall={lookup(shown.walls, wallId)}
+              side={side}
+              rect={pieceRect(piece, type)}
+              depth={type.size.depth}
+              onPointerDown={startDrag(piece)}
+              onPointerMove={moveDrag}
+              onPointerUp={endDrag}
+              onPointerOver={() => setHovered(piece.id)}
+              onPointerOut={() => setHovered((id) => (id === piece.id ? null : id))}
+            >
+              <meshLambertMaterial color={colors.piece} {...faceMaterial} />
+              <Edges color={colors.edge} />
+            </WallBox>
+          );
+        })}
+        {Object.values(shown.zones).map((zone) =>
+          zone.kind === "wall" ? (
+            <WallBox
+              key={zone.id}
+              project={shown}
+              wall={lookup(shown.walls, zone.wallId)}
+              side={zone.side}
+              rect={zone.rect}
+              depth={2}
+              gap={2}
+            >
+              <meshBasicMaterial color={colors.zone} transparent opacity={0.35} depthWrite={false} />
+              <Edges color={colors.zone} />
+            </WallBox>
+          ) : (
+            <FloorZone key={zone.id} polygon={zone.polygon} />
+          ),
+        )}
+        <OrbitControls makeDefault enabled={!dragging} />
+      </Canvas>
+    </div>
   );
+}
+
+function pointOnFace(project: Project, mount: Piece["mount"], ray: THREE.Ray): { offset: number; elevation: number } | null {
+  const wall = lookup(project.walls, mount.wallId);
+  const frame = wallFrame(project, wall);
+  const face = (sideSign(mount.side) * wall.thickness) / 2;
+  const origin = new THREE.Vector3(...frame.point(0, 0, face));
+  const normal = new THREE.Vector3(...frame.point(0, 0, face + 1)).sub(origin).normalize();
+  const hit = ray.intersectPlane(new THREE.Plane().setFromNormalAndCoplanarPoint(normal, origin), new THREE.Vector3());
+  return hit && frame.toWall(hit.toArray());
 }
 
 function WallSolid({ structure, wall }: { structure: WallStructure; wall: Wall }) {
@@ -115,7 +179,8 @@ function WallBox({
   depth,
   gap = 0,
   children,
-}: {
+  ...handlers
+}: EventHandlers & {
   project: Project;
   wall: Wall;
   side: WallSide;
@@ -128,7 +193,7 @@ function WallBox({
   const w = sideSign(side) * (wall.thickness / 2 + gap + depth / 2);
   const position = frame.point(rect.offset + rect.width / 2, rect.elevation + rect.height / 2, w);
   return (
-    <mesh position={position} rotation={[0, frame.rotationY, 0]}>
+    <mesh position={position} rotation={[0, frame.rotationY, 0]} {...handlers}>
       <boxGeometry args={[rect.width / 1000, rect.height / 1000, depth / 1000]} />
       {children}
     </mesh>
