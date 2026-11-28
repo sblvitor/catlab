@@ -114,6 +114,7 @@ export function Viewer({ project, catalog, execute }: { project: Project; catalo
               onPointerDown={startDrag(piece)}
               onPointerMove={moveDrag}
               onPointerUp={endDrag}
+              onPointerCancel={() => setDrag(null)}
               onPointerOver={() => setHovered(piece.id)}
               onPointerOut={() => setHovered((id) => (id === piece.id ? null : id))}
             >
@@ -166,6 +167,8 @@ function pointOnFace(project: Project, mount: Piece["mount"], ray: THREE.Ray): {
   return hit && frame.toWall(hit.toArray());
 }
 
+const occlude = (event: ThreeEvent<PointerEvent>) => event.stopPropagation();
+
 function WallSolid({ structure, wall }: { structure: WallStructure; wall: Wall }) {
   const geometry = useMemo(() => {
     const { positions, indices } = wallMesh(structure, wall);
@@ -178,7 +181,7 @@ function WallSolid({ structure, wall }: { structure: WallStructure; wall: Wall }
   useEffect(() => () => geometry.dispose(), [geometry]);
 
   return (
-    <mesh geometry={geometry}>
+    <mesh geometry={geometry} onPointerOver={occlude} onPointerMove={occlude} onPointerDown={occlude}>
       <meshLambertMaterial color={colors.wall} {...faceMaterial} />
       <Edges color={colors.edge} />
     </mesh>
