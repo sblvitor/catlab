@@ -1,0 +1,82 @@
+import { describe, expect, it } from "vitest";
+import { nichoId, starterCatalog } from "./catalog";
+import { byId, nodeId, openingId, pieceId, wallId, zoneId } from "./ids";
+import { checkPlacement } from "./placement";
+import type { Piece, Project, WallSide } from "./project";
+import { sampleProject } from "./sample";
+import { mm, vec2 } from "./units";
+
+const wall = wallId("w");
+const piece = (offset: number, elevation: number, side: WallSide = "left", id = "candidate"): Piece => ({
+  id: pieceId(id),
+  typeId: nichoId,
+  mount: { wallId: wall, side, offset: mm(offset), elevation: mm(elevation) },
+});
+
+const project: Project = {
+  version: 1,
+  nodes: byId([
+    { id: nodeId("a"), at: vec2(0, 0) },
+    { id: nodeId("b"), at: vec2(4000, 0) },
+  ]),
+  walls: byId([{ id: wall, a: nodeId("a"), b: nodeId("b"), thickness: mm(150), height: mm(2600) }]),
+  openings: byId([
+    {
+      id: openingId("window"),
+      wallId: wall,
+      kind: "window",
+      rect: { offset: mm(1000), elevation: mm(1000), width: mm(1000), height: mm(1000) },
+    },
+    { id: openingId("door"), wallId: wall, kind: "door", rect: { offset: mm(3000), width: mm(800), height: mm(2100) } },
+  ]),
+  zones: byId([
+    {
+      kind: "wall",
+      id: zoneId("radiator"),
+      wallId: wall,
+      side: "left",
+      rect: { offset: mm(0), elevation: mm(0), width: mm(800), height: mm(600) },
+    },
+  ]),
+  pieces: byId([piece(2000, 2200, "right", "existing")]),
+};
+
+const check = (p: Piece) => checkPlacement(project, starterCatalog, p);
+
+describe("checkPlacement", () => {
+  it("accepts a piece touching a window edge and rejects one 1 mm into it", () => {
+    expect(check(piece(600, 1000))).toEqual([]);
+    expect(check(piece(601, 1000))).toEqual([{ kind: "overlaps-opening", openingId: "window" }]);
+  });
+
+  it("checks openings on both sides of the wall", () => {
+    expect(check(piece(3100, 1700, "right"))).toEqual([{ kind: "overlaps-opening", openingId: "door" }]);
+  });
+
+  it("checks wall zones only on the same side", () => {
+    expect(check(piece(100, 200, "left"))).toEqual([{ kind: "overlaps-zone", zoneId: "radiator" }]);
+    expect(check(piece(100, 200, "right"))).toEqual([]);
+  });
+
+  it("checks other pieces only on the same side, ignoring itself", () => {
+    expect(check(piece(2100, 2100, "right"))).toEqual([{ kind: "overlaps-piece", pieceId: "existing" }]);
+    expect(check(piece(2100, 2100, "left"))).toEqual([]);
+    expect(check(piece(2100, 2100, "right", "existing"))).toEqual([]);
+  });
+
+  it("rejects pieces outside the wall face", () => {
+    expect(check(piece(-1, 100, "right"))).toEqual([{ kind: "outside-wall" }]);
+    expect(check(piece(3601, 100, "right"))).toEqual([{ kind: "outside-wall" }, { kind: "overlaps-opening", openingId: "door" }]);
+    expect(check(piece(2100, 2301))).toEqual([{ kind: "outside-wall" }]);
+    expect(check(piece(2100, 2300))).toEqual([]);
+  });
+
+  it("throws on an unknown wall", () => {
+    expect(() => check({ ...piece(0, 0), mount: { ...piece(0, 0).mount, wallId: wallId("missing") } })).toThrow();
+  });
+
+  it("finds exactly one issue in the sample room: the niche over the window", () => {
+    const issues = Object.values(sampleProject.pieces).map((p) => checkPlacement(sampleProject, starterCatalog, p));
+    expect(issues).toEqual([[], [{ kind: "overlaps-opening", openingId: "window" }]]);
+  });
+});
