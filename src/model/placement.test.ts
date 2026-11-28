@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { nichoId, starterCatalog } from "./catalog";
 import { byId, nodeId, openingId, pieceId, wallId, zoneId } from "./ids";
 import { checkPlacement } from "./placement";
-import type { Piece, Project, WallSide } from "./project";
+import { lookup, type Piece, type Project, type WallSide } from "./project";
 import { sampleProject } from "./sample";
 import { mm, vec2 } from "./units";
 
@@ -69,6 +69,19 @@ describe("checkPlacement", () => {
     expect(check(piece(3601, 100, "right"))).toEqual([{ kind: "outside-wall" }, { kind: "overlaps-opening", openingId: "door" }]);
     expect(check(piece(2100, 2301))).toEqual([{ kind: "outside-wall" }]);
     expect(check(piece(2100, 2300))).toEqual([]);
+  });
+
+  it("keeps a piece inside the face it hangs on at a mitered corner", () => {
+    const shelf = lookup(sampleProject.pieces, pieceId("shelf"));
+    const at = (side: WallSide, offset: number) =>
+      checkPlacement(sampleProject, starterCatalog, { ...shelf, mount: { ...shelf.mount, side, offset: mm(offset) } });
+    expect(at("left", 2325)).toEqual([]);
+    expect(at("left", 2400)).toEqual([{ kind: "outside-wall" }]);
+    expect(at("left", 75)).toEqual([]);
+    expect(at("left", 74)).toEqual([{ kind: "outside-wall" }]);
+    expect(at("right", 2475)).toEqual([]);
+    expect(at("right", 2476)).toEqual([{ kind: "outside-wall" }]);
+    expect(at("right", -75)).toEqual([]);
   });
 
   it("throws on an unknown wall", () => {

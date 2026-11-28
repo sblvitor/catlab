@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { openingRect, rectFitsWall, rectsOverlap, slideOnWall, wallDirection, wallLength } from "./geometry";
 import { byId, nodeId, openingId, wallId } from "./ids";
-import type { Opening, Project, Wall, WallRect } from "./project";
+import { lookup, type Opening, type Project, type Wall, type WallRect } from "./project";
+import { sampleProject } from "./sample";
 import { mm, vec2 } from "./units";
 
 const rect = (offset: number, elevation: number, width: number, height: number): WallRect => ({
@@ -92,6 +93,14 @@ describe("slideOnWall", () => {
     const placed = slideOnWall(tilted, diagonal, shelf, 900, 1000);
     expect(placed.offset).toBe(814);
     expect(rectFitsWall(tilted, diagonal, { ...placed, ...shelf })).toBe(true);
+  });
+
+  it("stops at the end of the face the piece hangs on, corner included", () => {
+    const w4 = lookup(sampleProject.walls, wallId("w4"));
+    expect(slideOnWall(sampleProject, w4, "left", shelf, 2900, 1200).offset).toBe(2325);
+    expect(slideOnWall(sampleProject, w4, "left", shelf, -200, 1200).offset).toBe(75);
+    expect(slideOnWall(sampleProject, w4, "right", shelf, 2900, 1200).offset).toBe(2475);
+    expect(slideOnWall(sampleProject, w4, "right", shelf, -200, 1200).offset).toBe(-75);
   });
 
   it("pins a piece wider or taller than the wall to the corner", () => {
