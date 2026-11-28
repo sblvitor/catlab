@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { openingRect, wallLength } from "../model/geometry";
-import { byId, nodeId, wallId } from "../model/ids";
+import { byId, nodeId, openingId, wallId } from "../model/ids";
 import type { Project, Wall, WallRect } from "../model/project";
 import { sampleProject } from "../model/sample";
 import { mm, vec2 } from "../model/units";
@@ -86,6 +86,27 @@ describe("wallFaceExtents", () => {
     });
   });
 
+  it("squares the ends where two walls are nearly collinear or fold back sharply", () => {
+    const corner = (degrees: number, otherThickness: number) => {
+      const r = (degrees * Math.PI) / 180;
+      const first: Wall = { id: wallId("first"), a: nodeId("p"), b: nodeId("q"), thickness: mm(150), height: mm(2600) };
+      const second: Wall = { id: wallId("second"), a: nodeId("q"), b: nodeId("s"), thickness: mm(otherThickness), height: mm(2600) };
+      const project: Project = {
+        ...sampleProject,
+        nodes: byId([
+          { id: nodeId("p"), at: vec2(0, 0) },
+          { id: nodeId("q"), at: vec2(3000, 0) },
+          { id: nodeId("s"), at: vec2(3000 + Math.round(3000 * Math.cos(r)), Math.round(3000 * Math.sin(r))) },
+        ]),
+        walls: byId([first, second]),
+        openings: {},
+      };
+      return wallFaceExtents(project, first);
+    };
+    expect(corner(2, 100)).toEqual({ left: { start: 0, end: 3000 }, right: { start: 0, end: 3000 } });
+    expect(corner(170, 150)).toEqual({ left: { start: 0, end: 3000 }, right: { start: 0, end: 3000 } });
+  });
+
   it("squares the ends of a free-standing wall", () => {
     const lone: Wall = { id: wallId("lone"), a: nodeId("p"), b: nodeId("q"), thickness: mm(100), height: mm(2600) };
     const project: Project = {
@@ -146,6 +167,24 @@ describe("wallMesh", () => {
     const windowWall = 4 * 2.6 - 1.2 * 1.2;
     expect(signedVolume(mesh)).toBeCloseTo(windowWall * thickness, 5);
     expect(unmatchedEdges(mesh)).toEqual([]);
+  });
+
+  it("stays closed with openings closer than half a thickness to the corners", () => {
+    const project: Project = {
+      ...sampleProject,
+      openings: byId([
+        { id: openingId("near-start"), wallId: wallId("w1"), kind: "door", rect: { offset: mm(30), width: mm(800), height: mm(2100) } },
+        {
+          id: openingId("near-end"),
+          wallId: wallId("w1"),
+          kind: "window",
+          rect: { offset: mm(3180), elevation: mm(1000), width: mm(800), height: mm(1000) },
+        },
+      ]),
+    };
+    const mesh = wallMesh(project, wall("w1"));
+    expect(unmatchedEdges(mesh)).toEqual([]);
+    expect(signedVolume(mesh)).toBeGreaterThan(0);
   });
 
   it("places the sample room in metres with y up and plan y flipped to -z", () => {

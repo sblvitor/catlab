@@ -34,7 +34,6 @@ export function Viewer({ project, catalog }: { project: Project; catalog: Catalo
       <ambientLight intensity={1.6} />
       <directionalLight position={[4, 10, 6]} intensity={1.4} />
       <Grid
-        position={[center.x, 0, center.z]}
         args={[20, 20]}
         cellSize={0.1}
         cellThickness={0.5}
@@ -44,7 +43,7 @@ export function Viewer({ project, catalog }: { project: Project; catalog: Catalo
         sectionColor="#b4b4ae"
         fadeDistance={1000}
       />
-      <Bounds fit clip observe margin={1.2}>
+      <Bounds fit clip margin={1.2}>
         {Object.values(project.walls).map((wall) => (
           <WallSolid key={wall.id} structure={structure} wall={wall} />
         ))}

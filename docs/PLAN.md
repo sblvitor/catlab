@@ -33,7 +33,7 @@ Primeiro marco de produto: desenhar um retângulo de 4 × 3 m com snap, ver as c
 - As zonas de piso ainda não afetam as peças de parede.
 - Qual lado da parede fica para dentro depende da orientação de y. No exemplo, os cantos estão em sentido anti-horário com y para cima, e o lado `left` aponta para dentro.
 - As medidas usam a linha central e ignoram a espessura nos cantos.
-- No 3D, os cantos levam meia-esquadria só nos nós com exatamente duas paredes. Nós com três ou mais paredes, ou com uma só, ficam com a ponta reta.
+- No 3D, os cantos levam meia-esquadria só nos nós com exatamente duas paredes. Nós com três ou mais paredes, ou com uma só, ficam com a ponta reta. Duas paredes a menos de 15° de ficarem retas ou de dobrarem sobre si também ficam com a ponta reta.
 - Uma abertura a menos de meia espessura de um canto em meia-esquadria fica com o batente torto. O `checkPlacement` pode avisar disso depois.
 - Ainda é possível criar duas paredes entre os mesmos dois cantos. Barrar isso na ferramenta de parede.
 - Os construtores de id não validam a entrada.

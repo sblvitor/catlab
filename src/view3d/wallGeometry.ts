@@ -62,13 +62,15 @@ export function wallFaceExtents(project: WallStructure, wall: Wall): Record<Wall
   return { left: face("left"), right: face("right") };
 }
 
+const minMiterSine = Math.sin((15 * Math.PI) / 180);
+
 function miterSetback(project: WallStructure, wall: Wall, node: NodeId, faceOffset: number): number {
   const other = cornerPartner(project, wall, node);
   if (other === undefined) return 0;
   const u = awayFrom(project, wall, node);
   const v = awayFrom(project, other, node);
   const cross = u.x * v.y - u.y * v.x;
-  if (Math.abs(cross) < 1e-9) return 0;
+  if (Math.abs(cross) < minMiterSine) return 0;
   const offsetLeftOfAway = node === wall.a ? faceOffset : -faceOffset;
   const otherOffsetLeftOfAway = (-Math.sign(offsetLeftOfAway) * other.thickness) / 2;
   return (offsetLeftOfAway * (u.x * v.x + u.y * v.y) - otherOffsetLeftOfAway) / cross;
@@ -109,8 +111,8 @@ export function wallMesh(project: WallStructure, wall: Wall): WallMesh {
   const indices: number[] = [];
   const outwardQuad = (corners: [number, number, number][], outward: Vec3) => {
     const points = corners.map(([offset, elevation, towardLeft]) => frame.point(offset, elevation, towardLeft));
-    const [p0, p1, , p3] = points;
-    if (dot(crossVec(sub(p1, p0), sub(p3, p0)), outward) < 0) points.reverse();
+    const [p0, p1, p2, p3] = points;
+    if (dot(crossVec(sub(p2, p0), sub(p3, p1)), outward) < 0) points.reverse();
     const base = positions.length / 3;
     for (const p of points) positions.push(...p);
     indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
