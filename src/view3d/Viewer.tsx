@@ -1,6 +1,6 @@
-import { Bounds, Edges, Grid, OrbitControls } from "@react-three/drei";
+import { Bounds, Edges, Grid, OrbitControls, useBounds } from "@react-three/drei";
 import { Canvas, type EventHandlers, type ThreeEvent } from "@react-three/fiber";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import * as THREE from "three";
 import type { Catalog } from "../model/catalog";
 import { apply, type Command } from "../model/commands";
@@ -69,11 +69,12 @@ export function Viewer({ project, catalog, execute }: { project: Project; catalo
     execute({ type: "movePiece", pieceId: drag.pieceId, mount: slide(drag, event.ray) });
   };
 
-  const center = useMemo(() => {
+  const box = useMemo(() => {
     const box = new THREE.Box3();
     for (const node of Object.values(shown.nodes)) box.expandByPoint(new THREE.Vector3(...planToWorld(node.at.x, node.at.y, 0)));
-    return box.isEmpty() ? new THREE.Vector3() : box.getCenter(new THREE.Vector3());
+    return box;
   }, [shown.nodes]);
+  const center = box.isEmpty() ? new THREE.Vector3() : box.getCenter(new THREE.Vector3());
   const structure: WallStructure = useMemo(
     () => ({ nodes: shown.nodes, walls: shown.walls, openings: shown.openings }),
     [shown.nodes, shown.walls, shown.openings],
@@ -99,6 +100,7 @@ export function Viewer({ project, catalog, execute }: { project: Project; catalo
           {Object.values(shown.walls).map((wall) => (
             <WallSolid key={wall.id} structure={structure} wall={wall} />
           ))}
+          <RefitOnExtentChange extent={box.isEmpty() ? "" : [...box.min.toArray(), ...box.max.toArray()].join(",")} />
         </Bounds>
         {Object.values(shown.pieces).map((piece) => {
           const type = lookup(catalog, piece.typeId);
@@ -155,6 +157,17 @@ export function Viewer({ project, catalog, execute }: { project: Project; catalo
       )}
     </div>
   );
+}
+
+function RefitOnExtentChange({ extent }: { extent: string }) {
+  const bounds = useBounds();
+  const fitted = useRef(extent);
+  useEffect(() => {
+    if (fitted.current === extent) return;
+    fitted.current = extent;
+    bounds.refresh().reset().fit().clip();
+  }, [bounds, extent]);
+  return null;
 }
 
 function pointOnFace(project: Project, mount: Piece["mount"], ray: THREE.Ray): { offset: number; elevation: number } | null {
