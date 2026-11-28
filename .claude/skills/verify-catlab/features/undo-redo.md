@@ -1,6 +1,6 @@
 # Undo and redo
 
-Every committed piece move is one history step. Ctrl+Z (Cmd+Z on macOS) undoes it, and Ctrl+Shift+Z or Ctrl+Y redoes it. Warnings follow the restored state. A cancelled drag (Escape) adds no step.
+Every committed piece move is one history step, and so is every wall drawn in the plan (see `draw-walls.md`). Ctrl+Z (Cmd+Z on macOS) undoes it, and Ctrl+Shift+Z or Ctrl+Y redoes it. Warnings follow the restored state. A cancelled drag (Escape) adds no step.
 
 ## Sub-features
 
@@ -11,7 +11,7 @@ Every committed piece move is one history step. Ctrl+Z (Cmd+Z on macOS) undoes i
 
 ## How to get to it (user POV)
 
-- With focus anywhere on the page outside a text field, press the shortcut.
+- With focus anywhere on the page outside a text field, the 2D plan included, press the shortcut.
 
 ## Driving it with catlab-verify
 

@@ -9,13 +9,15 @@ This directory is the maintained source for verifying catlab's user-facing behav
   - walls `w1` (front, y=0, door), `w2` (right, x=4000, radiator zone), `w3` (back, y=3000, window), `w4` (left, x=0).
   - `Prateleira` on `w4` at offset 1000 / elevation 1200.
   - `Nicho` on `w3` at offset 2500 / elevation 1800.
+- The plan (left half) shows the same four walls with dimensions `4000`, `3000`, `4000`, `3000`, the status line reads `Clique para começar uma parede`, and `walls3d` is `4`. The plan view fits the room with about 1 m of margin, so points beyond roughly x 5000 need a `plan-zoom` first.
 - At baseline, `warnings` is exactly `["Nicho sobrepõe a janela"]`. If it isn't, run `$V reset`.
 - Never drive an instance that this run did not start, such as the user's `pnpm dev` on :5173.
 
 ## Driving conventions
 
-- Start each recipe with `$V reset` unless its preconditions say otherwise. Reset also restores the default camera.
+- Start each recipe with `$V reset` unless its preconditions say otherwise. Reset also restores the default camera and plan view.
 - Address pieces by catalog name (`Nicho`, `Prateleira`), never by pixel. The driver resolves the screen position from the live scene.
+- Address the plan in plan millimetres (`plan-click 6000 0`), never by pixel. Walls are addressed by id (`w5`) in `plan.walls`.
 - Before a drag, check that the piece's `grabbable` is true in `$V state`. If it isn't, orbit sideways (`orbit --dx`), not down.
 - Distances are millimetres along the wall face: `--along` follows the wall's `a→b` direction (`wallDir`), and `--up` is elevation.
 - Treat commands as literal; keep names and flags unchanged.
@@ -34,7 +36,8 @@ Each feature file starts with an H1 title and one paragraph describing the user-
 
 ## Features
 
+- [Draw walls in the plan](./draw-walls.md) covers the wall tool: grid, axis and corner snapping, typed length, dimensions, closing a room, the same walls in 3D, undo and redo, and plan zoom and pan.
 - [3D room view](./room-view.md) covers the initial render, orbit, and zoom.
 - [Drag a piece on its wall](./drag-piece.md) covers moving along and up the face, 10 mm snapping, clamping to the face end and wall height, and Escape cancel.
 - [Placement warnings](./placement-warnings.md) covers the warnings list and orange pieces, appearing and clearing as pieces move.
-- [Undo and redo](./undo-redo.md) covers Ctrl+Z, Ctrl+Shift+Z, and Ctrl+Y over piece moves.
+- [Undo and redo](./undo-redo.md) covers Ctrl+Z, Ctrl+Shift+Z, and Ctrl+Y over piece moves. Undo of walls is in `draw-walls.md`.

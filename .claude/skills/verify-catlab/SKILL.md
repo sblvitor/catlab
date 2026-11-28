@@ -1,11 +1,16 @@
 ---
 name: verify-catlab
-description: Launch catlab (the Vite + React Three Fiber 3D cat-shelf editor) in an isolated headless Chrome, drive it like a user (drag pieces on wall faces, orbit, undo/redo with keyboard), and capture proof (scene state JSON, warnings, screenshots). Use when you need to show that a catlab change works in the real app, not just in Vitest.
+description: Launch catlab (the Vite + React Three Fiber 3D cat-shelf editor) in an isolated headless Chrome, drive it like a user (draw walls in the 2D plan, drag pieces on wall faces, orbit, undo/redo with keyboard), and capture proof (plan and scene state JSON, dimensions, warnings, screenshots). Use when you need to show that a catlab change works in the real app, not just in Vitest.
 ---
 
 # Verify catlab
 
-catlab is a single-page web app. The only user surface today is a WebGL canvas (`src/view3d/Viewer.tsx`) showing the hard-coded `sampleProject` room. Pieces (Prateleira, Nicho, Ponte from `src/model/catalog.ts`) hang on wall faces and can be dragged. A floating list (`aria-label="Avisos de posicionamento"`) shows placement warnings. Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y undo and redo. Nothing is persisted: a reload resets to the sample. There is no 2D plan, toolbar, or save/load yet (see `docs/PLAN.md` stages 4–6). When those land, add them to `features/`.
+catlab is a single-page web app split in two halves, both showing the hard-coded `sampleProject` room at load:
+
+- Left: the 2D plan (`src/plan/PlanView.tsx`), an SVG (`aria-label="Planta"`) with a wall tool. Clicks place corners with snapping, digits + Enter give a typed length, and each wall shows a dimension. A status line under it (`aria-live`) says what the next click does.
+- Right: the 3D view (`src/view3d/Viewer.tsx`), a WebGL canvas. Pieces (Prateleira, Nicho, Ponte from `src/model/catalog.ts`) hang on wall faces and can be dragged. A floating list (`aria-label="Avisos de posicionamento"`) shows placement warnings.
+
+Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y undo and redo, also while the plan has focus. Nothing is persisted: a reload resets to the sample. There are no openings or zones in the plan, no toolbar, and no save/load yet (see `docs/PLAN.md` stages 5–6). When those land, add them to `features/`.
 
 All driving goes through one helper, `bin/catlab-verify`, run from the repo root:
 
@@ -24,7 +29,7 @@ eval "$($V up)"        # prints `export CATLAB_RUN=<id>`; eval it so later comma
 - Installs repo deps if `node_modules` is missing, and the driver's own `playwright-core` (in `driver/node_modules`, gitignored).
 - Starts Vite on a free 127.0.0.1 port with `--strictPort --bypass-lock`. Vite 8 refuses a second dev server per project otherwise, and the user often has their own `pnpm dev` on :5173. Never drive that one.
 - Starts a headless Chromium (newest in `~/.cache/ms-playwright`, or `$CATLAB_CHROME`) with SwiftShader WebGL, its own profile, and a free CDP port.
-- Loads the app and waits until it is usable: the R3F scene contains the pieces and the camera has stopped moving. drei `<Bounds>` animates the initial fit.
+- Loads the app and waits until it is usable: the plan has fitted its view, the R3F scene contains the pieces, and the camera has stopped moving. drei `<Bounds>` animates the initial fit, and again whenever the walls' extent changes.
 
 It prints `ready: <url> (evidence: <dir>)` on stderr. If startup fails, it kills what it started and exits non-zero. Each run is fully isolated (own port, browser, profile, in-memory state), so parallel runs are safe.
 
@@ -46,9 +51,14 @@ Every command prints JSON and appends `{at, command, args, result}` to `<evidenc
 
 | Command | What the user does | Output |
 |---|---|---|
-| `$V state` | looks at the screen | `{ready, title, cursor, warnings[], pieces[]}` |
+| `$V state` | looks at the screen | `{ready, title, cursor, warnings[], walls3d, plan, pieces[]}` |
+| `$V plan-move <x> <y>` | moves the mouse over the plan to plan point (x, y) in mm | `{action, before, after}` with `walls3d` and `plan` only |
+| `$V plan-click <x> <y>` | moves there and left-clicks (places a corner; focuses the plan) | same |
+| `$V type <text>` | types on the keyboard into the focused element, e.g. `type 3000` after a plan click | same |
+| `$V plan-zoom --delta <n> [--at <x> <y>]` | scrolls the wheel over the plan centre, or over a plan point (positive = zoom out) | same |
+| `$V plan-pan --dx <px> --dy <px>` | right-drags on the plan | same, plus `viewBox {before, after}` |
 | `$V drag <Name> --along <mm> --up <mm> [--escape] [--force]` | presses on the piece, drags it along its wall face (`--along` = +offset direction of the wall, `--up` = +elevation), releases (or presses Escape before releasing) | `{action, started, before, during, after}`; exit 3 if the grab didn't start |
-| `$V key <combo>` | presses a key with focus on the page: `Control+z`, `Control+Shift+z`, `Control+y`, `Escape` | `{action, before, after}` |
+| `$V key <combo>` | presses a key on whatever has focus: `Control+z`, `Control+Shift+z`, `Control+y`, `Escape`, `Enter`, `Backspace` | `{action, before, after}` |
 | `$V orbit --dx <px> --dy <px>` | left-drags on empty space near the canvas's bottom-right to rotate the camera | `{action, before, after}` |
 | `$V zoom --delta <n>` | scrolls the wheel over the canvas centre (negative = zoom in) | `{action, before, after}` |
 | `$V reset` | reloads the page (back to `sampleProject`, default camera) | same as `state` |
@@ -66,9 +76,20 @@ Every command prints JSON and appends `{at, command, args, result}` to `<evidenc
 
 Changes in `plan_mm` and `bottom_mm` are the observable proof of a move. The offset change equals `--along`, snapped to 10 mm and clamped to the face.
 
+`plan` is read from the plan's DOM, in plan millimetres:
+
+- `walls[]`: `{id, from: [x, y], to: [x, y]}`, the centreline of each wall polygon, in model order.
+- `dimensions[]`: `{for, text}`, one per wall (`for` is the wall id) plus `for: "preview"` for the live dimension while drawing.
+- `status`: the status line text. `Clique para começar uma parede` means the tool is idle; `Clique o próximo canto…` means a wall is being drawn; `Comprimento: <n> mm…` shows the typed buffer.
+- `focused`: true when the plan has keyboard focus, so `type` and `key Enter` reach it.
+
+`walls3d` counts the wall meshes in the R3F scene, which is the 3D side of the same proof.
+
+`plan-move`/`plan-click` map plan millimetres to the screen through the plan SVG's own `getScreenCTM()` (y negated) and refuse a point outside the plan with a hint to zoom out. Clicks then land wherever the app's snapping puts them, so assert on `plan.walls`, not on the coordinates you passed.
+
 How it reads the scene: the driver imports the app's own pre-bundled `@react-three/fiber` module (the exact `?v=` URL the page loaded) and `/src/model/catalog.ts`, and reads `_roots.get(canvas).store`. This is read-only. Every mutation goes through real mouse and keyboard input. Never call `execute`, `apply`, or store setters from `page.evaluate` as "proof".
 
-Default camera (sample room, 1280×800): Nicho is grabbable, and Prateleira is hidden behind the front wall `w1`. `orbit --dx -150` from a fresh `reset` exposes Prateleira. Feature recipes are in `features/`; read `features/README.md` first.
+Default camera (sample room, 1280×800 window, 3D view in the right half): Nicho is grabbable, and Prateleira is hidden behind the front wall `w1`. `orbit --dx -150` from a fresh `reset` exposes Prateleira. Feature recipes are in `features/`; read `features/README.md` first.
 
 ## Evidence
 
@@ -81,9 +102,9 @@ Evidence lives in `<repo>/.verify/catlab/<run-id>/` (gitignored), or under `$CAT
 
 Proof standards:
 
-- Drive the real user path: mouse drags on the canvas and keyboard shortcuts. A drag only counts when `started: true` and `after` differs from `before` as expected.
+- Drive the real user path: clicks on the plan, mouse drags on the canvas, and keyboard shortcuts. A drag only counts when `started: true` and `after` differs from `before` as expected. A wall only counts when it shows in both `plan.walls` and `walls3d`.
 - Capture the action and the resulting state: keep the `drag`/`key` JSON (it's in `actions.jsonl`) and take a `shot` after each state you claim. For warnings, assert both `warnings[]` text and the piece's `warning` colour.
-- Prove undo with a second observation: after `key Control+z`, the piece is back at its previous `plan_mm`/`bottom_mm` and the warnings revert.
+- Prove undo with a second observation: after `key Control+z`, the piece is back at its previous `plan_mm`/`bottom_mm` and the warnings revert, or the last wall is gone from `plan.walls` and `walls3d` drops by one.
 - No mocks. The app has no backend, and the only "side effect" is in-memory history, which you observe through undo/redo.
 - Name the evidence dir in your report and cite specific files.
 

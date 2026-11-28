@@ -65,13 +65,27 @@ const inspect = () =>
         grabbable: firstHandlerHit(screen.ndc) === o && Math.abs(s.raycaster.ray.direction.dot(normal)) > 0.02,
       });
     });
+    let walls3d = 0;
+    s.scene.traverse((o) => {
+      if (o.isMesh && o.geometry?.type === "BufferGeometry" && o.material?.type === "MeshLambertMaterial") walls3d++;
+    });
     const list = document.querySelector('ul[aria-label="Avisos de posicionamento"]');
+    const svg = document.querySelector('svg[aria-label="Planta"]');
+    const pair = (text) => text.split(",").map(Number);
+    const plan = svg && {
+      walls: [...svg.querySelectorAll("[data-wall-id]")].map((el) => ({ id: el.dataset.wallId, from: pair(el.dataset.from), to: pair(el.dataset.to) })),
+      dimensions: [...svg.querySelectorAll("[data-dimension-for]")].map((el) => ({ for: el.dataset.dimensionFor, text: el.textContent })),
+      status: svg.parentElement.querySelector("[aria-live]")?.textContent ?? null,
+      focused: document.activeElement === svg.parentElement,
+    };
     return {
-      ready: pieces.length > 0,
+      ready: pieces.length > 0 && svg?.hasAttribute("viewBox") === true,
       title: document.title,
       cursor: canvas.closest(".relative")?.className.match(/cursor-[\w-]+/)?.[0] ?? null,
       camera: s.camera.matrixWorld.elements.concat(s.camera.zoom).map((n) => +n.toFixed(5)).join(","),
       warnings: list ? [...list.querySelectorAll("li")].map((li) => li.textContent) : [],
+      walls3d,
+      plan,
       pieces,
     };
   });
@@ -89,7 +103,7 @@ async function settled(timeoutMs = 20000) {
   throw new Error(`scene not settled: ${JSON.stringify(last)}`);
 }
 
-const strip = ({ camera, ...rest }) => rest;
+const strip = ({ camera: _camera, ...rest }) => rest;
 const findPiece = (snap, name) => {
   const piece = snap.pieces.find((p) => p.name === name);
   if (!piece) throw new Error(`no piece named ${name}; have ${snap.pieces.map((p) => p.name).join(", ")}`);
@@ -114,6 +128,22 @@ const screenOf = (planX, planY, heightMm) =>
     },
     [planX, planY, heightMm],
   );
+
+// Maps a plan point (mm, y up) to client pixels through the plan SVG's own screen matrix.
+const planScreen = async (x, y) => {
+  const at = await page.evaluate(
+    ([px, py]) => {
+      const svg = document.querySelector('svg[aria-label="Planta"]');
+      const p = new DOMPoint(px, -py).matrixTransform(svg.getScreenCTM());
+      const r = svg.getBoundingClientRect();
+      return { x: p.x, y: p.y, inside: p.x >= r.left && p.x <= r.right && p.y >= r.top && p.y <= r.bottom };
+    },
+    [x, y],
+  );
+  if (!at.inside) throw new Error(`plan point (${x}, ${y}) is off-screen; zoom out first with plan-zoom --delta 300`);
+  return { x: at.x, y: at.y };
+};
+const planOnly = (snap) => ({ walls3d: snap.walls3d, plan: snap.plan });
 
 let result;
 switch (command) {
@@ -161,6 +191,52 @@ switch (command) {
     await page.locator("canvas").hover({ position: { x: 5, y: 5 } }).catch(() => {});
     await page.keyboard.press(args[0]);
     result = { action: { command: "key", combo: args[0] }, before, after: strip(await settled()) };
+    break;
+  }
+  case "plan-move":
+  case "plan-click": {
+    // plan-move|plan-click <x> <y>: moves the mouse over the plan to a plan point in mm, and presses there for a click
+    const [x, y] = args.map(Number);
+    const before = await settled();
+    const screen = await planScreen(x, y);
+    await page.mouse.move(screen.x, screen.y, { steps: 4 });
+    if (command === "plan-click") await page.mouse.click(screen.x, screen.y);
+    result = { action: { command, plan_mm: { x, y }, screen }, before: planOnly(before), after: planOnly(await settled()) };
+    break;
+  }
+  case "plan-zoom": {
+    // plan-zoom --delta <n> [--at <x> <y>]: scrolls the wheel over the plan centre, or over a plan point (negative = zoom in)
+    const delta = Number(flag("delta", 300));
+    const before = await settled();
+    const box = await page.locator('svg[aria-label="Planta"]').boundingBox();
+    const i = args.indexOf("--at");
+    const at = i === -1 ? { x: box.x + box.width / 2, y: box.y + box.height / 2 } : await planScreen(Number(args[i + 1]), Number(args[i + 2]));
+    await page.mouse.move(at.x, at.y);
+    await page.mouse.wheel(0, delta);
+    result = { action: { command, delta, screen: at }, before: planOnly(before), after: planOnly(await settled()) };
+    break;
+  }
+  case "plan-pan": {
+    // plan-pan --dx <px> --dy <px>: right-drags on the plan to move the view
+    const dx = Number(flag("dx", 0));
+    const dy = Number(flag("dy", 0));
+    const before = await settled();
+    const box = await page.locator('svg[aria-label="Planta"]').boundingBox();
+    const start = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    const origin = await page.evaluate(() => document.querySelector('svg[aria-label="Planta"]').getAttribute("viewBox"));
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down({ button: "right" });
+    await page.mouse.move(start.x + dx, start.y + dy, { steps: 8 });
+    await page.mouse.up({ button: "right" });
+    const viewBox = await page.evaluate(() => document.querySelector('svg[aria-label="Planta"]').getAttribute("viewBox"));
+    result = { action: { command, dx, dy }, viewBox: { before: origin, after: viewBox }, before: planOnly(before), after: planOnly(await settled()) };
+    break;
+  }
+  case "type": {
+    // type <text>: types on the keyboard into whatever has focus (click the plan first)
+    const before = await settled();
+    await page.keyboard.type(args.join(" "));
+    result = { action: { command, text: args.join(" ") }, before: planOnly(before), after: planOnly(await settled()) };
     break;
   }
   case "orbit": {
