@@ -1,6 +1,6 @@
 import type { Opening, Piece, PieceType, Project, Wall, WallRect } from "./project";
 import { lookup } from "./project";
-import { mm, type Vec2 } from "./units";
+import { mm, type Mm, type Vec2 } from "./units";
 
 export function wallEnds(project: Pick<Project, "nodes">, wall: Wall): { a: Vec2; b: Vec2 } {
   return { a: lookup(project.nodes, wall.a).at, b: lookup(project.nodes, wall.b).at };
@@ -47,4 +47,18 @@ export function rectFitsWall(project: Project, wall: Wall, rect: WallRect): bool
     rect.offset + rect.width <= wallLength(project, wall) &&
     rect.elevation + rect.height <= wall.height
   );
+}
+
+export function slideOnWall(
+  project: Pick<Project, "nodes">,
+  wall: Wall,
+  size: { width: Mm; height: Mm },
+  offset: number,
+  elevation: number,
+): { offset: Mm; elevation: Mm } {
+  const fit = (value: number, max: number) => mm(Math.max(0, Math.min(Math.round(value / 10) * 10, Math.floor(max))));
+  return {
+    offset: fit(offset, wallLength(project, wall) - size.width),
+    elevation: fit(elevation, wall.height - size.height),
+  };
 }

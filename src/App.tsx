@@ -12,7 +12,7 @@ function App() {
 
   return (
     <main className="h-svh w-full">
-      <Viewer project={project} catalog={starterCatalog} />
+      <Viewer project={project} catalog={starterCatalog} execute={store.execute} />
     </main>
   );
 }

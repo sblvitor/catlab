@@ -21,8 +21,8 @@ Editor 3D de gatificação. O usuário desenha um cômodo (paredes, portas, jane
 | 0 | Modelo, geometria e `checkPlacement`, com testes | feito |
 | 1 | Comandos e undo/redo (`commands.ts`, `history.ts`) | feito |
 | 2 | Visualizador 3D só de leitura do `sampleProject` (R3F, câmera ortográfica e orbital, `Edges`, parede montada em segmentos ao redor do vão, sem CSG) e histórico ligado ao React | feito |
-| 3 | Peças na parede sobre o cômodo fixo: arrastar na face (offset e elevação), avisos de colisão | próxima |
-| 4 | Planta 2D: ferramenta de parede com snap (grid, cantos, 0°/90°), comprimento digitado e cotas | |
+| 3 | Peças na parede sobre o cômodo fixo: arrastar na face (offset e elevação), avisos de colisão | feito |
+| 4 | Planta 2D: ferramenta de parede com snap (grid, cantos, 0°/90°), comprimento digitado e cotas | próxima |
 | 5 | Portas, janelas e zonas impedidas pela interface | |
 | 6 | Casca de UI com ui-sdk (toolbar, painéis, propriedades, árvore, paleta) e salvar/abrir JSON com parse na fronteira | |
 
@@ -37,3 +37,6 @@ Primeiro marco de produto: desenhar um retângulo de 4 × 3 m com snap, ver as c
 - Uma abertura a menos de meia espessura de um canto em meia-esquadria fica com o batente torto. O `checkPlacement` pode avisar disso depois.
 - Ainda é possível criar duas paredes entre os mesmos dois cantos. Barrar isso na ferramenta de parede.
 - Os construtores de id não validam a entrada.
+- Arrastar uma peça encaixa em passos de 10 mm e para na borda da parede (linha central e altura), então o arrasto nunca deixa a peça fora da parede.
+- Ainda não dá para trocar a peça de parede ou de lado arrastando.
+- Ainda não dá para adicionar peças pela interface. A paleta vem na etapa 6.
