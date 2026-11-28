@@ -5,7 +5,7 @@ import * as THREE from "three";
 import type { Catalog } from "../model/catalog";
 import { lookup, type Project, type Wall, type WallRect, type WallSide } from "../model/project";
 import { pieceRect } from "../model/geometry";
-import { sideSign, toWorld, wallFrame, wallMesh, type WallStructure } from "./wallGeometry";
+import { planToWorld, sideSign, wallFrame, wallMesh, type WallStructure } from "./wallGeometry";
 
 const colors = {
   background: "#f7f7f5",
@@ -20,7 +20,7 @@ const faceMaterial = { polygonOffset: true, polygonOffsetFactor: 1, polygonOffse
 export function Viewer({ project, catalog }: { project: Project; catalog: Catalog }) {
   const center = useMemo(() => {
     const box = new THREE.Box3();
-    for (const node of Object.values(project.nodes)) box.expandByPoint(new THREE.Vector3(...toWorld(node.at.x, node.at.y, 0)));
+    for (const node of Object.values(project.nodes)) box.expandByPoint(new THREE.Vector3(...planToWorld(node.at.x, node.at.y, 0)));
     return box.isEmpty() ? new THREE.Vector3() : box.getCenter(new THREE.Vector3());
   }, [project.nodes]);
   const structure: WallStructure = useMemo(
@@ -108,7 +108,6 @@ function WallSolid({ structure, wall }: { structure: WallStructure; wall: Wall }
   );
 }
 
-// A box on one face of a wall: u and v from the rect, w from the face outward by depth, after an optional gap.
 function WallBox({
   project,
   wall,
@@ -138,11 +137,17 @@ function WallBox({
 }
 
 function FloorZone({ polygon }: { polygon: { x: number; y: number }[] }) {
-  const shape = useMemo(() => new THREE.Shape(polygon.map((p) => new THREE.Vector2(p.x / 1000, p.y / 1000))), [polygon]);
-  // Rotating the xy shape by -90° about x sends plan y to world -z, matching toWorld.
+  const geometry = useMemo(() => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(polygon.flatMap((p) => planToWorld(p.x, p.y, 3)), 3));
+    const outline = polygon.map((p) => new THREE.Vector2(p.x, p.y));
+    g.setIndex(THREE.ShapeUtils.triangulateShape(outline, []).flat());
+    return g;
+  }, [polygon]);
+  useEffect(() => () => geometry.dispose(), [geometry]);
+
   return (
-    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.003, 0]}>
-      <shapeGeometry args={[shape]} />
+    <mesh geometry={geometry}>
       <meshBasicMaterial color={colors.zone} transparent opacity={0.3} depthWrite={false} side={THREE.DoubleSide} />
     </mesh>
   );

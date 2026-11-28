@@ -22,17 +22,17 @@ function sampleGrid(id: string): WallGrid {
   return wallGrid(wallLength(sampleProject, w), w.height, holes);
 }
 
-function solidAt({ us, vs, solid }: WallGrid, u: number, v: number): boolean {
-  const i = us.findIndex((_, k) => u > us[k] && u < us[k + 1]);
-  const j = vs.findIndex((_, k) => v > vs[k] && v < vs[k + 1]);
-  return solid[i][j];
+function solidAt({ offsets, elevations, solidByColumn }: WallGrid, offset: number, elevation: number): boolean {
+  const col = offsets.findIndex((_, k) => offset > offsets[k] && offset < offsets[k + 1]);
+  const row = elevations.findIndex((_, k) => elevation > elevations[k] && elevation < elevations[k + 1]);
+  return solidByColumn[col][row];
 }
 
-function solidArea({ us, vs, solid }: WallGrid): number {
+function solidArea({ offsets, elevations, solidByColumn }: WallGrid): number {
   let area = 0;
-  solid.forEach((column, i) =>
-    column.forEach((isSolid, j) => {
-      if (isSolid) area += (us[i + 1] - us[i]) * (vs[j + 1] - vs[j]);
+  solidByColumn.forEach((column, col) =>
+    column.forEach((isSolid, row) => {
+      if (isSolid) area += (offsets[col + 1] - offsets[col]) * (elevations[row + 1] - elevations[row]);
     }),
   );
   return area;
@@ -74,15 +74,15 @@ describe("wallGrid", () => {
 });
 
 describe("wallFaceExtents", () => {
-  // 150 mm walls meeting at right angles: the inner face is shortened and the outer face extended by half a thickness.
   it("miters the corners of the sample room", () => {
+    const half = 150 / 2;
     expect(wallFaceExtents(sampleProject, wall("w1"))).toEqual({
-      left: { start: 75, end: 3925 },
-      right: { start: -75, end: 4075 },
+      left: { start: half, end: 4000 - half },
+      right: { start: -half, end: 4000 + half },
     });
     expect(wallFaceExtents(sampleProject, wall("w2"))).toEqual({
-      left: { start: 75, end: 2925 },
-      right: { start: -75, end: 3075 },
+      left: { start: half, end: 3000 - half },
+      right: { start: -half, end: 3000 + half },
     });
   });
 
@@ -102,6 +102,8 @@ describe("wallFaceExtents", () => {
 });
 
 describe("wallMesh", () => {
+  const thickness = 0.15;
+
   function triangles({ positions, indices }: ReturnType<typeof wallMesh>) {
     const point = (k: number) => [positions[3 * k], positions[3 * k + 1], positions[3 * k + 2]];
     const result: number[][][] = [];
@@ -109,15 +111,13 @@ describe("wallMesh", () => {
     return result;
   }
 
-  // Divergence theorem: positive only if every triangle winds outward.
-  function volume(mesh: ReturnType<typeof wallMesh>): number {
+  function signedVolume(mesh: ReturnType<typeof wallMesh>): number {
     return triangles(mesh).reduce((sum, [a, b, c]) => {
       const det = a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0]);
       return sum + det / 6;
     }, 0);
   }
 
-  // Every edge is matched by the same edge running the other way, so the solid is closed with no cracks or T-junctions.
   function unmatchedEdges(mesh: ReturnType<typeof wallMesh>): string[] {
     const key = (p: number[]) => p.map((x) => x.toFixed(5)).join(",");
     const edges = new Map<string, number>();
@@ -136,14 +136,15 @@ describe("wallMesh", () => {
 
   it("builds a closed, outward-facing door wall with mitered ends", () => {
     const mesh = wallMesh(sampleProject, wall("w1"));
-    // Plan trapezoid (3850 inner + 4150 outer) / 2 × 150 mm, 2.6 m tall, minus the door through the full thickness.
-    expect(volume(mesh)).toBeCloseTo(0.6 * 2.6 - 0.8 * 2.1 * 0.15, 5);
+    const doorWall = 4 * 2.6 - 0.8 * 2.1;
+    expect(signedVolume(mesh)).toBeCloseTo(doorWall * thickness, 5);
     expect(unmatchedEdges(mesh)).toEqual([]);
   });
 
   it("builds a closed, outward-facing window wall", () => {
     const mesh = wallMesh(sampleProject, wall("w3"));
-    expect(volume(mesh)).toBeCloseTo(0.6 * 2.6 - 1.2 * 1.2 * 0.15, 5);
+    const windowWall = 4 * 2.6 - 1.2 * 1.2;
+    expect(signedVolume(mesh)).toBeCloseTo(windowWall * thickness, 5);
     expect(unmatchedEdges(mesh)).toEqual([]);
   });
 

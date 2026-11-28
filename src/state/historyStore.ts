@@ -11,7 +11,6 @@ export type HistoryStore = {
   redo(): void;
 };
 
-// Lives outside React so any caller (toolbar, shortcut, palette, agent) gets the throw of an invalid command.
 export function createHistoryStore(project: Project): HistoryStore {
   let snapshot = history.createHistory(project);
   const listeners = new Set<() => void>();
