@@ -4,10 +4,10 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import * as THREE from "three";
 import type { Catalog } from "../model/catalog";
 import { apply, type Command } from "../model/commands";
-import { pieceRect, slideOnWall } from "../model/geometry";
+import { pieceRect, sideSign, slideOnWall } from "../model/geometry";
 import type { PieceId } from "../model/ids";
 import { lookup, type Piece, type Project, type Wall, type WallRect, type WallSide } from "../model/project";
-import { planToWorld, sideSign, wallFrame, wallMesh, type WallStructure } from "./wallGeometry";
+import { planToWorld, wallFrame, wallMesh, type WallStructure } from "./wallGeometry";
 import { placementWarnings } from "./warnings";
 
 const colors = {
@@ -57,7 +57,7 @@ export function Viewer({ project, catalog, execute }: { project: Project; catalo
     const { size } = lookup(catalog, lookup(project.pieces, current.pieceId).typeId);
     const wall = lookup(project.walls, current.mount.wallId);
     const { grab } = current;
-    return { ...current.mount, ...slideOnWall(project, wall, size, at.offset - grab.offset, at.elevation - grab.elevation) };
+    return { ...current.mount, ...slideOnWall(project, wall, current.mount.side, size, at.offset - grab.offset, at.elevation - grab.elevation) };
   };
   const moveDrag = (event: ThreeEvent<PointerEvent>) => {
     if (drag !== null) setDrag({ ...drag, mount: slide(drag, event.ray) });

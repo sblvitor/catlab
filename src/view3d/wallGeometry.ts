@@ -1,5 +1,4 @@
-import { openingRect, wallDirection, wallEnds, wallLength } from "../model/geometry";
-import type { NodeId } from "../model/ids";
+import { openingRect, wallDirection, wallEnds, wallFaceExtents, wallLength } from "../model/geometry";
 import type { Project, Wall, WallRect, WallSide } from "../model/project";
 
 export type Vec3 = [number, number, number];
@@ -25,10 +24,6 @@ export function wallFrame(project: Pick<Project, "nodes">, wall: Wall) {
   };
 }
 
-export function sideSign(side: WallSide): 1 | -1 {
-  return side === "left" ? 1 : -1;
-}
-
 export type WallGrid = {
   offsets: number[];
   elevations: number[];
@@ -51,45 +46,6 @@ export function wallGrid(length: number, height: number, holes: WallRect[]): Wal
 function breakpoints(max: number, cuts: number[]): number[] {
   const clamped = cuts.map((c) => Math.min(Math.max(c, 0), max));
   return [...new Set([0, max, ...clamped])].sort((p, q) => p - q);
-}
-
-export type FaceExtent = { start: number; end: number };
-
-export function wallFaceExtents(project: WallStructure, wall: Wall): Record<WallSide, FaceExtent> {
-  const length = wallLength(project, wall);
-  const face = (side: WallSide): FaceExtent => {
-    const faceOffset = (sideSign(side) * wall.thickness) / 2;
-    return {
-      start: miterSetback(project, wall, wall.a, faceOffset),
-      end: length - miterSetback(project, wall, wall.b, faceOffset),
-    };
-  };
-  return { left: face("left"), right: face("right") };
-}
-
-const minMiterSine = Math.sin((15 * Math.PI) / 180);
-
-function miterSetback(project: WallStructure, wall: Wall, node: NodeId, faceOffset: number): number {
-  const other = cornerPartner(project, wall, node);
-  if (other === undefined) return 0;
-  const u = awayFrom(project, wall, node);
-  const v = awayFrom(project, other, node);
-  const cross = u.x * v.y - u.y * v.x;
-  if (Math.abs(cross) < minMiterSine) return 0;
-  const offsetLeftOfAway = node === wall.a ? faceOffset : -faceOffset;
-  const otherOffsetLeftOfAway = (-Math.sign(offsetLeftOfAway) * other.thickness) / 2;
-  return (offsetLeftOfAway * (u.x * v.x + u.y * v.y) - otherOffsetLeftOfAway) / cross;
-}
-
-function cornerPartner(project: WallStructure, wall: Wall, node: NodeId): Wall | undefined {
-  const walls = Object.values(project.walls).filter((x) => x.a === node || x.b === node);
-  if (walls.length !== 2) return undefined;
-  return walls[0] === wall ? walls[1] : walls[0];
-}
-
-function awayFrom(project: Pick<Project, "nodes">, wall: Wall, node: NodeId): { x: number; y: number } {
-  const d = wallDirection(project, wall);
-  return wall.a === node ? d : { x: -d.x, y: -d.y };
 }
 
 export type WallMesh = { positions: Float32Array; indices: Uint32Array };

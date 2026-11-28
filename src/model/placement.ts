@@ -15,7 +15,7 @@ export function checkPlacement(project: Project, catalog: Catalog, piece: Piece)
   const rect = pieceRect(piece, lookup(catalog, piece.typeId));
   const issues: PlacementIssue[] = [];
 
-  if (!rectFitsWall(project, wall, rect)) issues.push({ kind: "outside-wall" });
+  if (!rectFitsWall(project, wall, side, rect)) issues.push({ kind: "outside-wall" });
 
   for (const opening of Object.values(project.openings)) {
     if (opening.wallId === wallId && rectsOverlap(rect, openingRect(opening))) {

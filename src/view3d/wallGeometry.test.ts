@@ -4,7 +4,7 @@ import { byId, nodeId, openingId, wallId } from "../model/ids";
 import type { Project, Wall, WallRect } from "../model/project";
 import { sampleProject } from "../model/sample";
 import { mm, vec2 } from "../model/units";
-import { wallFaceExtents, wallFrame, wallGrid, wallMesh, type WallGrid } from "./wallGeometry";
+import { wallFrame, wallGrid, wallMesh, type WallGrid } from "./wallGeometry";
 
 const wall = (id: string) => sampleProject.walls[wallId(id)];
 const rect = (offset: number, elevation: number, width: number, height: number): WallRect => ({
@@ -70,55 +70,6 @@ describe("wallGrid", () => {
   it("clips holes that run past the wall", () => {
     const holes = [rect(-200, 1000, 500, 500), rect(2800, 2400, 500, 500)];
     expect(solidArea(wallGrid(3000, 2600, holes))).toBe(3000 * 2600 - 300 * 500 - 200 * 200);
-  });
-});
-
-describe("wallFaceExtents", () => {
-  it("miters the corners of the sample room", () => {
-    const half = 150 / 2;
-    expect(wallFaceExtents(sampleProject, wall("w1"))).toEqual({
-      left: { start: half, end: 4000 - half },
-      right: { start: -half, end: 4000 + half },
-    });
-    expect(wallFaceExtents(sampleProject, wall("w2"))).toEqual({
-      left: { start: half, end: 3000 - half },
-      right: { start: -half, end: 3000 + half },
-    });
-  });
-
-  it("squares the ends where two walls are nearly collinear or fold back sharply", () => {
-    const corner = (degrees: number, otherThickness: number) => {
-      const r = (degrees * Math.PI) / 180;
-      const first: Wall = { id: wallId("first"), a: nodeId("p"), b: nodeId("q"), thickness: mm(150), height: mm(2600) };
-      const second: Wall = { id: wallId("second"), a: nodeId("q"), b: nodeId("s"), thickness: mm(otherThickness), height: mm(2600) };
-      const project: Project = {
-        ...sampleProject,
-        nodes: byId([
-          { id: nodeId("p"), at: vec2(0, 0) },
-          { id: nodeId("q"), at: vec2(3000, 0) },
-          { id: nodeId("s"), at: vec2(3000 + Math.round(3000 * Math.cos(r)), Math.round(3000 * Math.sin(r))) },
-        ]),
-        walls: byId([first, second]),
-        openings: {},
-      };
-      return wallFaceExtents(project, first);
-    };
-    expect(corner(2, 100)).toEqual({ left: { start: 0, end: 3000 }, right: { start: 0, end: 3000 } });
-    expect(corner(170, 150)).toEqual({ left: { start: 0, end: 3000 }, right: { start: 0, end: 3000 } });
-  });
-
-  it("squares the ends of a free-standing wall", () => {
-    const lone: Wall = { id: wallId("lone"), a: nodeId("p"), b: nodeId("q"), thickness: mm(100), height: mm(2600) };
-    const project: Project = {
-      ...sampleProject,
-      nodes: byId([
-        { id: nodeId("p"), at: vec2(0, 0) },
-        { id: nodeId("q"), at: vec2(3000, 4000) },
-      ]),
-      walls: byId([lone]),
-      openings: {},
-    };
-    expect(wallFaceExtents(project, lone)).toEqual({ left: { start: 0, end: 5000 }, right: { start: 0, end: 5000 } });
   });
 });
 
