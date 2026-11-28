@@ -8,12 +8,14 @@ import { pieceRect, slideOnWall } from "../model/geometry";
 import type { PieceId } from "../model/ids";
 import { lookup, type Piece, type Project, type Wall, type WallRect, type WallSide } from "../model/project";
 import { planToWorld, sideSign, wallFrame, wallMesh, type WallStructure } from "./wallGeometry";
+import { placementWarnings } from "./warnings";
 
 const colors = {
   background: "#f7f7f5",
   wall: "#ffffff",
   edge: "#2a2a2a",
   piece: "#c8a878",
+  warning: "#f08c28",
   zone: "#e0403a",
 };
 
@@ -28,6 +30,8 @@ export function Viewer({ project, catalog, execute }: { project: Project; catalo
     () => (drag === null ? project : apply(project, { type: "movePiece", pieceId: drag.pieceId, mount: drag.mount })),
     [project, drag],
   );
+  const warnings = useMemo(() => placementWarnings(shown, catalog), [shown, catalog]);
+  const warned = new Set(warnings.map((w) => w.pieceId));
   const dragging = drag !== null;
   useEffect(() => {
     if (!dragging) return;
@@ -76,7 +80,7 @@ export function Viewer({ project, catalog, execute }: { project: Project; catalo
   );
 
   return (
-    <div className={`h-full w-full ${dragging ? "cursor-grabbing" : hovered !== null ? "cursor-grab" : ""}`}>
+    <div className={`relative h-full w-full ${dragging ? "cursor-grabbing" : hovered !== null ? "cursor-grab" : ""}`}>
       <Canvas orthographic camera={{ position: [center.x + 8, 9, center.z + 10], zoom: 100, near: 0.1, far: 1000 }}>
         <color attach="background" args={[colors.background]} />
         <ambientLight intensity={1.6} />
@@ -113,7 +117,7 @@ export function Viewer({ project, catalog, execute }: { project: Project; catalo
               onPointerOver={() => setHovered(piece.id)}
               onPointerOut={() => setHovered((id) => (id === piece.id ? null : id))}
             >
-              <meshLambertMaterial color={colors.piece} {...faceMaterial} />
+              <meshLambertMaterial color={warned.has(piece.id) ? colors.warning : colors.piece} {...faceMaterial} />
               <Edges color={colors.edge} />
             </WallBox>
           );
@@ -138,6 +142,16 @@ export function Viewer({ project, catalog, execute }: { project: Project; catalo
         )}
         <OrbitControls makeDefault enabled={!dragging} />
       </Canvas>
+      {warnings.length > 0 && (
+        <ul
+          aria-label="Avisos de posicionamento"
+          className="pointer-events-none absolute top-3 left-3 max-w-sm space-y-1 rounded border border-amber-300 bg-amber-50/95 px-3 py-2 text-sm text-amber-950 shadow-sm"
+        >
+          {warnings.map((warning, index) => (
+            <li key={index}>{warning.text}</li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }
