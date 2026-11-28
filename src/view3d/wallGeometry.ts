@@ -16,6 +16,11 @@ export function wallFrame(project: Pick<Project, "nodes">, wall: Wall) {
   return {
     point: (offset: number, elevation: number, towardLeft: number): Vec3 =>
       planToWorld(a.x + offset * d.x - towardLeft * d.y, a.y + offset * d.y + towardLeft * d.x, elevation),
+    toWall: ([x, elevation, z]: Vec3) => {
+      const dx = x * 1000 - a.x;
+      const dy = -z * 1000 - a.y;
+      return { offset: dx * d.x + dy * d.y, elevation: elevation * 1000, towardLeft: dy * d.x - dx * d.y };
+    },
     rotationY: Math.atan2(d.y, d.x),
   };
 }

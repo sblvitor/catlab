@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { openingRect, rectsOverlap, wallDirection, wallLength } from "./geometry";
+import { openingRect, rectFitsWall, rectsOverlap, slideOnWall, wallDirection, wallLength } from "./geometry";
 import { byId, nodeId, openingId, wallId } from "./ids";
-import type { Opening, Project, WallRect } from "./project";
+import type { Opening, Project, Wall, WallRect } from "./project";
 import { mm, vec2 } from "./units";
 
 const rect = (offset: number, elevation: number, width: number, height: number): WallRect => ({
@@ -68,5 +68,33 @@ describe("openingRect", () => {
     // @ts-expect-error doors have no elevation
     const door: Opening = { id: openingId("d"), wallId: wallId("w1"), kind: "door", rect: rect(400, 300, 800, 2100) };
     expect(door.kind).toBe("door");
+  });
+});
+
+describe("slideOnWall", () => {
+  const shelf = { width: mm(600), height: mm(30) };
+
+  it("snaps to 10 mm", () => {
+    expect(slideOnWall(project, w1, shelf, 1234.4, 567)).toEqual({ offset: 1230, elevation: 570 });
+  });
+
+  it("stops at the start of the wall and at the floor", () => {
+    expect(slideOnWall(project, w1, shelf, -200, -3)).toEqual({ offset: 0, elevation: 0 });
+  });
+
+  it("stops where the piece reaches the end of the wall and the top", () => {
+    expect(slideOnWall(project, w1, shelf, 4800, 2590)).toEqual({ offset: 4400, elevation: 2570 });
+  });
+
+  it("stays inside a wall whose length is not a whole number", () => {
+    const diagonal: Wall = { ...w1, b: nodeId("far") };
+    const tilted: Project = { ...project, nodes: { ...project.nodes, [nodeId("far")]: { id: nodeId("far"), at: vec2(1000, 1000) } } };
+    const placed = slideOnWall(tilted, diagonal, shelf, 900, 1000);
+    expect(placed.offset).toBe(814);
+    expect(rectFitsWall(tilted, diagonal, { ...placed, ...shelf })).toBe(true);
+  });
+
+  it("pins a piece wider or taller than the wall to the corner", () => {
+    expect(slideOnWall(project, w1, { width: mm(6000), height: mm(3000) }, 300, 300)).toEqual({ offset: 0, elevation: 0 });
   });
 });

@@ -4,7 +4,7 @@ import { byId, nodeId, openingId, wallId } from "../model/ids";
 import type { Project, Wall, WallRect } from "../model/project";
 import { sampleProject } from "../model/sample";
 import { mm, vec2 } from "../model/units";
-import { wallFaceExtents, wallGrid, wallMesh, type WallGrid } from "./wallGeometry";
+import { wallFaceExtents, wallFrame, wallGrid, wallMesh, type WallGrid } from "./wallGeometry";
 
 const wall = (id: string) => sampleProject.walls[wallId(id)];
 const rect = (offset: number, elevation: number, width: number, height: number): WallRect => ({
@@ -193,5 +193,28 @@ describe("wallMesh", () => {
     expect([Math.min(...axis(0)), Math.max(...axis(0))]).toEqual([expect.closeTo(-0.075), expect.closeTo(4.075)]);
     expect([Math.min(...axis(1)), Math.max(...axis(1))]).toEqual([0, expect.closeTo(2.6)]);
     expect([Math.min(...axis(2)), Math.max(...axis(2))]).toEqual([expect.closeTo(-3.075), expect.closeTo(-2.925)]);
+  });
+});
+
+describe("wallFrame", () => {
+  const diagonal: Wall = { id: wallId("diagonal"), a: nodeId("p"), b: nodeId("q"), thickness: mm(150), height: mm(2600) };
+  const tilted: Pick<Project, "nodes"> = {
+    nodes: byId([
+      { id: nodeId("p"), at: vec2(500, -200) },
+      { id: nodeId("q"), at: vec2(3500, 3800) },
+    ]),
+  };
+
+  it.each([
+    ["a sample wall", sampleProject, wall("w4")],
+    ["a diagonal wall", tilted, diagonal],
+  ])("maps a world point back to the wall coordinates it came from on %s", (_, project, w) => {
+    const frame = wallFrame(project, w);
+    for (const [offset, elevation, towardLeft] of [[0, 0, 0], [1234, 1800, 75], [2500, 30, -400]]) {
+      const back = frame.toWall(frame.point(offset, elevation, towardLeft));
+      expect(back.offset).toBeCloseTo(offset, 6);
+      expect(back.elevation).toBeCloseTo(elevation, 6);
+      expect(back.towardLeft).toBeCloseTo(towardLeft, 6);
+    }
   });
 });
