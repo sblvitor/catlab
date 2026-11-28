@@ -20,8 +20,8 @@ Editor 3D de gatificação. O usuário desenha um cômodo (paredes, portas, jane
 |---|---|---|
 | 0 | Modelo, geometria e `checkPlacement`, com testes | feito |
 | 1 | Comandos e undo/redo (`commands.ts`, `history.ts`) | feito |
-| 2 | Visualizador 3D só de leitura do `sampleProject` (R3F, câmera ortográfica e orbital, `Edges`, parede montada em segmentos ao redor do vão, sem CSG) e histórico ligado ao React | próxima |
-| 3 | Peças na parede sobre o cômodo fixo: arrastar na face (offset e elevação), avisos de colisão | |
+| 2 | Visualizador 3D só de leitura do `sampleProject` (R3F, câmera ortográfica e orbital, `Edges`, parede montada em segmentos ao redor do vão, sem CSG) e histórico ligado ao React | feito |
+| 3 | Peças na parede sobre o cômodo fixo: arrastar na face (offset e elevação), avisos de colisão | próxima |
 | 4 | Planta 2D: ferramenta de parede com snap (grid, cantos, 0°/90°), comprimento digitado e cotas | |
 | 5 | Portas, janelas e zonas impedidas pela interface | |
 | 6 | Casca de UI com ui-sdk (toolbar, painéis, propriedades, árvore, paleta) e salvar/abrir JSON com parse na fronteira | |
@@ -33,5 +33,7 @@ Primeiro marco de produto: desenhar um retângulo de 4 × 3 m com snap, ver as c
 - As zonas de piso ainda não afetam as peças de parede.
 - Qual lado da parede fica para dentro depende da orientação de y. No exemplo, os cantos estão em sentido anti-horário com y para cima, e o lado `left` aponta para dentro.
 - As medidas usam a linha central e ignoram a espessura nos cantos.
+- No 3D, os cantos levam meia-esquadria só nos nós com exatamente duas paredes. Nós com três ou mais paredes, ou com uma só, ficam com a ponta reta. Duas paredes a menos de 15° de ficarem retas ou de dobrarem sobre si também ficam com a ponta reta.
+- Uma abertura a menos de meia espessura de um canto em meia-esquadria fica com o batente torto. O `checkPlacement` pode avisar disso depois.
 - Ainda é possível criar duas paredes entre os mesmos dois cantos. Barrar isso na ferramenta de parede.
 - Os construtores de id não validam a entrada.

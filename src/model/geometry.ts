@@ -2,16 +2,16 @@ import type { Opening, Piece, PieceType, Project, Wall, WallRect } from "./proje
 import { lookup } from "./project";
 import { mm, type Vec2 } from "./units";
 
-export function wallEnds(project: Project, wall: Wall): { a: Vec2; b: Vec2 } {
+export function wallEnds(project: Pick<Project, "nodes">, wall: Wall): { a: Vec2; b: Vec2 } {
   return { a: lookup(project.nodes, wall.a).at, b: lookup(project.nodes, wall.b).at };
 }
 
-export function wallLength(project: Project, wall: Wall): number {
+export function wallLength(project: Pick<Project, "nodes">, wall: Wall): number {
   const { a, b } = wallEnds(project, wall);
   return Math.hypot(b.x - a.x, b.y - a.y);
 }
 
-export function wallDirection(project: Project, wall: Wall): { x: number; y: number } {
+export function wallDirection(project: Pick<Project, "nodes">, wall: Wall): { x: number; y: number } {
   const { a, b } = wallEnds(project, wall);
   const length = Math.hypot(b.x - a.x, b.y - a.y);
   return { x: (b.x - a.x) / length, y: (b.y - a.y) / length };
