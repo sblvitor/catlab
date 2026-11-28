@@ -4,6 +4,9 @@ import type { Project, Wall, WallRect, WallSide } from "../model/project";
 
 export type Vec3 = [number, number, number];
 
+// Everything a wall's solid depends on. Pieces and zones never change it.
+export type WallStructure = Pick<Project, "nodes" | "walls" | "openings">;
+
 // The model is millimetres in plan (x, y) plus an elevation; the 3D world is metres with y up.
 // Negating y keeps the mapping a rotation, so counter-clockwise in plan stays counter-clockwise from above.
 export function toWorld(x: number, y: number, elevation: number): Vec3 {
@@ -11,7 +14,7 @@ export function toWorld(x: number, y: number, elevation: number): Vec3 {
 }
 
 // Wall local frame: u along the wall from node a, v up, w toward the left side. The left face is at w = +thickness/2.
-export function wallFrame(project: Project, wall: Wall) {
+export function wallFrame(project: Pick<Project, "nodes">, wall: Wall) {
   const { a } = wallEnds(project, wall);
   const d = wallDirection(project, wall);
   return {
@@ -52,7 +55,7 @@ function breakpoints(max: number, cuts: number[]): number[] {
 
 export type FaceExtent = { start: number; end: number };
 
-export function wallFaceExtents(project: Project, wall: Wall): Record<WallSide, FaceExtent> {
+export function wallFaceExtents(project: WallStructure, wall: Wall): Record<WallSide, FaceExtent> {
   const length = wallLength(project, wall);
   const face = (side: WallSide): FaceExtent => {
     const w = (sideSign(side) * wall.thickness) / 2;
@@ -64,7 +67,7 @@ export function wallFaceExtents(project: Project, wall: Wall): Record<WallSide, 
 // How far the face at offset w (along the wall's left normal) starts past the node, measured along the wall
 // away from the node. The face meets the other wall's face that bounds the same angular region around the node.
 // Nodes without exactly two walls, and collinear walls, get a square end.
-function miterSetback(project: Project, wall: Wall, node: NodeId, w: number): number {
+function miterSetback(project: WallStructure, wall: Wall, node: NodeId, w: number): number {
   const walls = Object.values(project.walls).filter((x) => x.a === node || x.b === node);
   if (walls.length !== 2) return 0;
   const other = walls[0] === wall ? walls[1] : walls[0];
@@ -79,14 +82,14 @@ function miterSetback(project: Project, wall: Wall, node: NodeId, w: number): nu
   return (o * (u.x * v.x + u.y * v.y) - q) / cross;
 }
 
-function awayFrom(project: Project, wall: Wall, node: NodeId): { x: number; y: number } {
+function awayFrom(project: Pick<Project, "nodes">, wall: Wall, node: NodeId): { x: number; y: number } {
   const d = wallDirection(project, wall);
   return wall.a === node ? d : { x: -d.x, y: -d.y };
 }
 
 export type WallMesh = { positions: Float32Array; indices: Uint32Array };
 
-export function wallMesh(project: Project, wall: Wall): WallMesh {
+export function wallMesh(project: WallStructure, wall: Wall): WallMesh {
   const holes = Object.values(project.openings)
     .filter((o) => o.wallId === wall.id)
     .map(openingRect);
