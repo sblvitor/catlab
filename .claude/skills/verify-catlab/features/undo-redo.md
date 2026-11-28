@@ -1,0 +1,33 @@
+# Undo and redo
+
+Every committed piece move is one history step. Ctrl+Z (Cmd+Z on macOS) undoes it, and Ctrl+Shift+Z or Ctrl+Y redoes it. Warnings follow the restored state. A cancelled drag (Escape) adds no step.
+
+## Sub-features
+
+- `undo` restores the previous placement with Ctrl+Z.
+- `redo-shift` reapplies it with Ctrl+Shift+Z.
+- `redo-y` reapplies it with Ctrl+Y.
+- `undo-cancel-noop` records no step for an Escape-cancelled drag.
+
+## How to get to it (user POV)
+
+- With focus anywhere on the page outside a text field, press the shortcut.
+
+## Driving it with catlab-verify
+
+Preconditions:
+
+- Baseline from `features/README.md`, freshly `$V reset`.
+
+- **Make a step.** Drag the niche off the window. Run `$V drag Nicho --along 1000`. `after` Nicho is at `plan_mm.x 300` and `warnings` is `[]`.
+- **Undo.** Press Ctrl+Z. Run `$V key Control+z`. `after` Nicho is back at `plan_mm.x 1300` and `warnings` is `["Nicho sobrepõe a janela"]`.
+- **Redo with Shift.** Run `$V key Control+Shift+z`. `after` Nicho is at `plan_mm.x 300` and `warnings` is `[]`.
+- **Redo with Y.** Run `$V key Control+z`, then `$V key Control+y`. Each `after` alternates the same two states.
+- **Cancel adds no step.** Run `$V drag Nicho --along -500 --escape`, then `$V key Control+z`. `after` is `plan_mm.x 1300`: the undo went to the state before the committed drag, not the cancelled one.
+- **Proof.** Run `$V shot undo-redo/after-undo.png` and `$V shot undo-redo/after-redo.png`. The `key` JSON in `actions.jsonl` has `before` and `after` for each press.
+
+## Gotchas
+
+- Undo at the start of history is a no-op; `before` equals `after`.
+- Shortcuts are ignored while focus is in an `input`/`textarea`. None exist yet, but there will be some once the command line and property panels land.
+- A reload (`$V reset`) clears history; there is no persistence.

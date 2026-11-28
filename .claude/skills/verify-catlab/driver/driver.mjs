@@ -1,0 +1,217 @@
+// Browser half of catlab-verify. Connects over CDP to the Chrome that `catlab-verify up` started,
+// acts on the catlab page, prints JSON, and disconnects without closing the browser.
+import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { chromium } from "playwright-core";
+
+const [runDir, command, ...args] = process.argv.slice(2);
+const state = JSON.parse(readFileSync(resolve(runDir, "state.json"), "utf8"));
+
+const browser = await chromium.connectOverCDP(`http://127.0.0.1:${state.cdpPort}`);
+const context = browser.contexts()[0];
+const page = context.pages().find((p) => p.url().startsWith(state.appUrl)) ?? context.pages()[0] ?? (await context.newPage());
+
+// Reads the live R3F scene. It imports the exact pre-bundled module URLs the app loaded, so it
+// sees the app's own instances. It only reads; it never calls setters or commands.
+const inspect = () =>
+  page.evaluate(async () => {
+    const urls = performance.getEntriesByType("resource").map((e) => e.name);
+    const fiberUrl = urls.find((u) => u.includes("/node_modules/.vite/deps/@react-three_fiber.js"));
+    if (!fiberUrl) return { ready: false, reason: "R3F module not loaded yet" };
+    const fiber = await import(fiberUrl);
+    const { starterCatalog } = await import("/src/model/catalog.ts");
+    const canvas = document.querySelector("canvas");
+    const root = canvas && fiber._roots.get(canvas);
+    if (!root) return { ready: false, reason: "no R3F root on the canvas" };
+    const s = root.store.getState();
+    s.camera.updateMatrixWorld();
+    const rect = canvas.getBoundingClientRect();
+    const types = Object.values(starterCatalog);
+    const close = (a, b) => Math.abs(a - b) < 1e-6;
+    const toScreen = (v) => {
+      const p = v.clone().project(s.camera);
+      return { x: rect.left + ((p.x + 1) / 2) * rect.width, y: rect.top + ((1 - p.y) / 2) * rect.height, ndc: [p.x, p.y] };
+    };
+    const firstHandlerHit = (ndc) => {
+      s.raycaster.setFromCamera({ x: ndc[0], y: ndc[1] }, s.camera);
+      // Mirrors R3F: raycast each handler object recursively (so child <Edges> lines count, with the
+      // raycaster's line threshold), then hand the nearest hit to its closest ancestor with handlers.
+      const hits = s.internal.interaction.flatMap((o) => s.raycaster.intersectObject(o, true)).sort((a, b) => a.distance - b.distance);
+      let o = hits[0]?.object ?? null;
+      while (o && !o.__r3f?.eventCount) o = o.parent;
+      return o;
+    };
+    const counts = {};
+    const pieces = [];
+    s.scene.traverse((o) => {
+      if (!o.isMesh || o.geometry?.type !== "BoxGeometry") return;
+      const g = o.geometry.parameters;
+      const type = types.find((t) => close(t.size.width / 1000, g.width) && close(t.size.height / 1000, g.height) && close(t.size.depth / 1000, g.depth));
+      if (!type) return;
+      counts[type.name] = (counts[type.name] ?? 0) + 1;
+      const center = o.getWorldPosition(o.position.clone());
+      const screen = toScreen(center);
+      const dir = { x: Math.cos(o.rotation.y), z: -Math.sin(o.rotation.y) };
+      const normal = o.position.clone().set(Math.sin(o.rotation.y), 0, Math.cos(o.rotation.y));
+      pieces.push({
+        name: counts[type.name] === 1 ? type.name : `${type.name}#${counts[type.name]}`,
+        plan_mm: { x: Math.round(center.x * 1000), y: Math.round(-center.z * 1000) },
+        bottom_mm: Math.round(center.y * 1000 - type.size.height / 2),
+        wallDir: { x: +dir.x.toFixed(4), y: +(-dir.z).toFixed(4) },
+        warning: o.material.color.getHexString() === "f08c28",
+        screen: { x: Math.round(screen.x), y: Math.round(screen.y) },
+        // The app grabs by intersecting the view ray with the wall face; a ray parallel to the
+        // face (camera looking straight down) can never start a drag.
+        grabbable: firstHandlerHit(screen.ndc) === o && Math.abs(s.raycaster.ray.direction.dot(normal)) > 0.02,
+      });
+    });
+    const list = document.querySelector('ul[aria-label="Avisos de posicionamento"]');
+    return {
+      ready: pieces.length > 0,
+      title: document.title,
+      cursor: canvas.closest(".relative")?.className.match(/cursor-[\w-]+/)?.[0] ?? null,
+      camera: s.camera.matrixWorld.elements.concat(s.camera.zoom).map((n) => +n.toFixed(5)).join(","),
+      warnings: list ? [...list.querySelectorAll("li")].map((li) => li.textContent) : [],
+      pieces,
+    };
+  });
+
+// Waits until the scene has pieces and the camera stopped moving (drei <Bounds> animates the fit).
+async function settled(timeoutMs = 20000) {
+  const deadline = Date.now() + timeoutMs;
+  let last = null;
+  while (Date.now() < deadline) {
+    const snap = await inspect().catch((e) => ({ ready: false, reason: String(e) }));
+    if (snap.ready && last?.ready && snap.camera === last.camera) return snap;
+    last = snap;
+    await page.waitForTimeout(250);
+  }
+  throw new Error(`scene not settled: ${JSON.stringify(last)}`);
+}
+
+const strip = ({ camera, ...rest }) => rest;
+const findPiece = (snap, name) => {
+  const piece = snap.pieces.find((p) => p.name === name);
+  if (!piece) throw new Error(`no piece named ${name}; have ${snap.pieces.map((p) => p.name).join(", ")}`);
+  return piece;
+};
+const flag = (name, fallback) => {
+  const i = args.indexOf(`--${name}`);
+  return i === -1 ? fallback : args[i + 1];
+};
+
+// Projects a point on the piece's face plane to the screen, by asking the camera in-page.
+const screenOf = (planX, planY, heightMm) =>
+  page.evaluate(
+    async ([x, y, h]) => {
+      const url = performance.getEntriesByType("resource").map((e) => e.name).find((u) => u.includes("/node_modules/.vite/deps/@react-three_fiber.js"));
+      const fiber = await import(url);
+      const canvas = document.querySelector("canvas");
+      const s = fiber._roots.get(canvas).store.getState();
+      const rect = canvas.getBoundingClientRect();
+      const p = s.camera.position.clone().set(x / 1000, h / 1000, -y / 1000).project(s.camera);
+      return { x: rect.left + ((p.x + 1) / 2) * rect.width, y: rect.top + ((1 - p.y) / 2) * rect.height };
+    },
+    [planX, planY, heightMm],
+  );
+
+let result;
+switch (command) {
+  case "open": {
+    await page.goto(state.appUrl, { waitUntil: "load" });
+    result = strip(await settled());
+    break;
+  }
+  case "state": {
+    result = strip(await settled());
+    break;
+  }
+  case "drag": {
+    // drag <piece> --along <mm> --up <mm> [--escape] [--force]
+    const name = args[0];
+    const along = Number(flag("along", 0));
+    const up = Number(flag("up", 0));
+    const before = await settled();
+    const piece = findPiece(before, name);
+    if (!piece.grabbable && !args.includes("--force"))
+      throw new Error(`${name} is not grabbable: something covers its screen centre, or the camera looks straight down its wall face. Reset or orbit sideways (orbit --dx).`);
+    // The camera is orthographic, so a world-space move maps to the same screen delta anywhere.
+    const target = await screenOf(piece.plan_mm.x + along * piece.wallDir.x, piece.plan_mm.y + along * piece.wallDir.y, 0);
+    const origin = await screenOf(piece.plan_mm.x, piece.plan_mm.y, 0);
+    const dx = target.x - origin.x;
+    const dy = target.y - origin.y;
+    const upPx = (await screenOf(piece.plan_mm.x, piece.plan_mm.y, up)).y - origin.y;
+    const from = piece.screen;
+    const to = { x: from.x + dx, y: from.y + dy + upPx };
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(to.x, to.y, { steps: 12 });
+    const during = strip(await inspect());
+    if (args.includes("--escape")) await page.keyboard.press("Escape");
+    await page.mouse.up();
+    const after = strip(await settled());
+    const started = during.cursor === "cursor-grabbing";
+    result = { action: { command: "drag", name, along, up, escape: args.includes("--escape"), from, to }, started, before: strip(before), during, after };
+    if (!started) process.exitCode = 3;
+    break;
+  }
+  case "key": {
+    // key <combo>, e.g. Control+z, Control+Shift+z, Control+y, Escape
+    const before = strip(await settled());
+    await page.locator("canvas").hover({ position: { x: 5, y: 5 } }).catch(() => {});
+    await page.keyboard.press(args[0]);
+    result = { action: { command: "key", combo: args[0] }, before, after: strip(await settled()) };
+    break;
+  }
+  case "orbit": {
+    // orbit --dx <px> --dy <px>: left-drag on empty floor area to rotate the camera
+    const dx = Number(flag("dx", 200));
+    const dy = Number(flag("dy", 0));
+    const before = strip(await settled());
+    const box = await page.locator("canvas").boundingBox();
+    const start = { x: box.x + box.width - 60, y: box.y + box.height - 60 };
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down();
+    // Many small steps keep the last pointer delta tiny, so OrbitControls damping adds little inertia.
+    await page.mouse.move(start.x + dx, start.y + dy, { steps: Math.max(12, Math.ceil(Math.hypot(dx, dy) / 2)) });
+    await page.mouse.up();
+    result = { action: { command: "orbit", dx, dy }, before, after: strip(await settled()) };
+    break;
+  }
+  case "zoom": {
+    const delta = Number(flag("delta", -300));
+    const before = strip(await settled());
+    const box = await page.locator("canvas").boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.wheel(0, delta);
+    result = { action: { command: "zoom", delta }, before, after: strip(await settled()) };
+    break;
+  }
+  case "shot": {
+    const path = resolve(state.evidenceDir, args[0] ?? `shot-${Date.now()}.png`);
+    mkdirSync(dirname(path), { recursive: true });
+    await settled();
+    await page.screenshot({ path });
+    result = { screenshot: path };
+    break;
+  }
+  case "aria": {
+    const path = resolve(state.evidenceDir, args[0] ?? `aria-${Date.now()}.txt`);
+    mkdirSync(dirname(path), { recursive: true });
+    const snapshot = await page.locator("body").ariaSnapshot();
+    appendFileSync(path, snapshot + "\n");
+    result = { aria: path, snapshot };
+    break;
+  }
+  case "ping": {
+    result = { url: page.url(), title: await page.title(), version: browser.version() };
+    break;
+  }
+  default:
+    throw new Error(`unknown driver command ${command}`);
+}
+
+const line = JSON.stringify({ at: new Date().toISOString(), command, args, result });
+appendFileSync(resolve(state.evidenceDir, "actions.jsonl"), line + "\n");
+console.log(JSON.stringify(result, null, 2));
+process.exit(process.exitCode ?? 0);

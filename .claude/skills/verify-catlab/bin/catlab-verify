@@ -1,0 +1,136 @@
+#!/usr/bin/env bash
+# catlab-verify: launch, drive, and tear down an isolated catlab instance for verification.
+# Usage: catlab-verify <up|doctor|down|reset|state|drag|key|orbit|zoom|shot|aria> [args]
+# Every command except `up` needs CATLAB_RUN, which `up` prints as an export line.
+set -euo pipefail
+
+SKILL_DIR=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
+REPO=$(cd "$SKILL_DIR/../../.." && pwd)
+RUNS_ROOT=${CATLAB_RUNS_ROOT:-${XDG_RUNTIME_DIR:-/tmp}/catlab-verify}
+EVIDENCE_ROOT=${CATLAB_EVIDENCE_ROOT:-$REPO/.verify/catlab}
+
+die() { echo "catlab-verify: $*" >&2; exit 1; }
+json() { node -e 'const s=require(process.argv[1]);console.log(s[process.argv[2]])' "$1" "$2"; }
+free_port() { node -e 'const s=require("net").createServer().listen(0,"127.0.0.1",()=>{console.log(s.address().port);s.close()})'; }
+
+find_chrome() {
+  if [[ -n ${CATLAB_CHROME:-} ]]; then echo "$CATLAB_CHROME"; return; fi
+  local c
+  c=$(ls -d "$HOME"/.cache/ms-playwright/chromium-*/chrome-linux64/chrome 2>/dev/null | sort -V | tail -1 || true)
+  if [[ -z $c ]]; then
+    (cd "$SKILL_DIR/driver" && npx playwright-core install chromium >&2)
+    c=$(ls -d "$HOME"/.cache/ms-playwright/chromium-*/chrome-linux64/chrome 2>/dev/null | sort -V | tail -1 || true)
+  fi
+  [[ -x $c ]] || die "no Chromium found; set CATLAB_CHROME to a Chrome/Chromium binary"
+  echo "$c"
+}
+
+run_dir() {
+  [[ -n ${CATLAB_RUN:-} ]] || die "CATLAB_RUN is not set; run 'catlab-verify up' and eval its export line"
+  local d="$RUNS_ROOT/$CATLAB_RUN"
+  [[ -f $d/state.json ]] || die "no run state at $d (already torn down?)"
+  echo "$d"
+}
+
+cmd_up() {
+  [[ -d $REPO/node_modules ]] || (cd "$REPO" && pnpm install --frozen-lockfile)
+  [[ -d $SKILL_DIR/driver/node_modules ]] || (cd "$SKILL_DIR/driver" && npm install --no-audit --no-fund --silent)
+  local chrome id dir evidence vport cport vite_pid chrome_pid
+  chrome=$(find_chrome)
+  id="$(date +%Y%m%d-%H%M%S)-$$"
+  dir="$RUNS_ROOT/$id"
+  evidence="$EVIDENCE_ROOT/$id"
+  mkdir -p "$dir" "$evidence"
+  vport=$(free_port)
+  cport=$(free_port)
+
+  # If startup fails, kill whatever this attempt started and drop its scratch dir (not the evidence).
+  vite_pid="" chrome_pid=""
+  trap 'for p in $vite_pid $chrome_pid; do kill -TERM -- "-$p" 2>/dev/null; done; rm -rf "$dir"' EXIT
+
+  # setsid gives each process its own group, so teardown kills exactly what this run started.
+  # --bypass-lock: Vite 8 refuses a second dev server per project, and the user may have one running.
+  # All fds are redirected so nothing holds the caller's stdout (eval "$(catlab-verify up)" must return).
+  (cd "$REPO" && exec setsid node node_modules/vite/bin/vite.js --host 127.0.0.1 --port "$vport" --strictPort --bypass-lock) \
+    >"$dir/vite.log" 2>&1 </dev/null &
+  vite_pid=$!
+  local url="http://127.0.0.1:$vport/"
+  for _ in $(seq 1 120); do
+    curl -fsS "$url" 2>/dev/null | grep -q '<title>catlab</title>' && break
+    kill -0 "$vite_pid" 2>/dev/null || { cat "$dir/vite.log" >&2; die "vite exited during startup"; }
+    sleep 0.25
+  done
+  curl -fsS "$url" | grep -q '<title>catlab</title>' || die "vite did not serve catlab at $url (see $dir/vite.log)"
+
+  setsid "$chrome" --headless=new --remote-debugging-address=127.0.0.1 --remote-debugging-port="$cport" \
+    --user-data-dir="$dir/profile" --window-size=1280,800 --use-angle=swiftshader --enable-unsafe-swiftshader \
+    --no-first-run --no-default-browser-check about:blank >"$dir/chrome.log" 2>&1 </dev/null &
+  chrome_pid=$!
+  for _ in $(seq 1 80); do curl -fsS "http://127.0.0.1:$cport/json/version" >/dev/null 2>&1 && break; sleep 0.25; done
+
+  cat >"$dir/state.json" <<EOF
+{"id":"$id","appUrl":"$url","vitePort":$vport,"vitePid":$vite_pid,"cdpPort":$cport,"chromePid":$chrome_pid,
+ "chrome":"$chrome","evidenceDir":"$evidence","gitHead":"$(git -C "$REPO" rev-parse --short HEAD)",
+ "gitDirty":$( [[ -n $(git -C "$REPO" status --porcelain -- src index.html) ]] && echo true || echo false )}
+EOF
+  cp "$dir/state.json" "$evidence/run.json"
+  node "$SKILL_DIR/driver/driver.mjs" "$dir" open >"$dir/open.json" || { cat "$dir/open.json" >&2; die "app did not reach a usable scene"; }
+  trap - EXIT
+  echo "ready: $url (evidence: $evidence)" >&2
+  echo "export CATLAB_RUN=$id"
+}
+
+# Prints the process-group id of whoever listens on a port.
+port_owner_group() {
+  local pid
+  pid=$(ss -ltnpH "sport = :$1" | grep -o 'pid=[0-9]*' | head -1 | cut -d= -f2)
+  [[ -n $pid ]] && ps -o pgid= -p "$pid" | tr -d ' '
+}
+
+cmd_doctor() {
+  local dir ok=1
+  dir=$(run_dir)
+  local s="$dir/state.json"
+  local vport vpid cport cpid url
+  vport=$(json "$s" vitePort); vpid=$(json "$s" vitePid); cport=$(json "$s" cdpPort); cpid=$(json "$s" chromePid); url=$(json "$s" appUrl)
+  check() { if eval "$2" >/dev/null 2>&1; then echo "ok   $1"; else echo "FAIL $1"; ok=0; fi; }
+  check "vite process $vpid alive" "kill -0 $vpid"
+  check "port $vport owned by this run's vite" "port_owner_group $vport | grep -qx $vpid"
+  check "$url serves catlab" "curl -fsS $url | grep -q '<title>catlab</title>'"
+  check "chrome process $cpid alive" "kill -0 $cpid"
+  check "CDP answers on $cport" "curl -fsS http://127.0.0.1:$cport/json/version"
+  echo "info build $(json "$s" gitHead) (dirty src at launch: $(json "$s" gitDirty)), now $(git -C "$REPO" rev-parse --short HEAD)"
+  if ((ok)); then
+    node "$SKILL_DIR/driver/driver.mjs" "$dir" state | node -e '
+      let t="";process.stdin.on("data",d=>t+=d).on("end",()=>{const s=JSON.parse(t);
+      console.log(`ok   scene ready: ${s.pieces.map(p=>p.name+(p.grabbable?"":" (hidden)")).join(", ")}; ${s.warnings.length} warning(s)`)})' || { echo "FAIL scene not ready"; ok=0; }
+  fi
+  ((ok)) || exit 1
+}
+
+cmd_down() {
+  local dir
+  dir=$(run_dir)
+  local s="$dir/state.json" evidence
+  evidence=$(json "$s" evidenceDir)
+  for key in chromePid vitePid; do
+    local pid; pid=$(json "$s" "$key")
+    # Each was started with setsid, so its pid is its process-group id.
+    kill -TERM -- "-$pid" 2>/dev/null || true
+  done
+  sleep 0.5
+  for key in chromePid vitePid; do kill -KILL -- "-$(json "$s" "$key")" 2>/dev/null || true; done
+  cp "$dir/vite.log" "$evidence/vite.log" 2>/dev/null || true
+  rm -rf "$dir"
+  echo "torn down $CATLAB_RUN; evidence kept at $evidence"
+}
+
+case ${1:-} in
+  up) cmd_up ;;
+  doctor) cmd_doctor ;;
+  down) cmd_down ;;
+  reset) dir=$(run_dir); node "$SKILL_DIR/driver/driver.mjs" "$dir" open ;;
+  state | drag | key | orbit | zoom | shot | aria | ping)
+    dir=$(run_dir); c=$1; shift; node "$SKILL_DIR/driver/driver.mjs" "$dir" "$c" "$@" ;;
+  *) sed -n '2,4p' "$0"; exit 2 ;;
+esac
