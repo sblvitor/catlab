@@ -1,4 +1,5 @@
-import type { Opening, Piece, PieceType, Project, Wall, WallRect } from "./project";
+import type { NodeId } from "./ids";
+import type { Opening, Piece, PieceType, Project, Wall, WallRect, WallSide } from "./project";
 import { lookup } from "./project";
 import { mm, type Mm, type Vec2 } from "./units";
 
@@ -40,25 +41,72 @@ export function rectsOverlap(a: WallRect, b: WallRect): boolean {
   );
 }
 
-export function rectFitsWall(project: Project, wall: Wall, rect: WallRect): boolean {
+export function rectFitsWall(project: Pick<Project, "nodes" | "walls">, wall: Wall, side: WallSide, rect: WallRect): boolean {
+  const { start, end } = wallFaceExtents(project, wall)[side];
   return (
-    rect.offset >= 0 &&
+    rect.offset >= start &&
     rect.elevation >= 0 &&
-    rect.offset + rect.width <= wallLength(project, wall) &&
+    rect.offset + rect.width <= end &&
     rect.elevation + rect.height <= wall.height
   );
 }
 
 export function slideOnWall(
-  project: Pick<Project, "nodes">,
+  project: Pick<Project, "nodes" | "walls">,
   wall: Wall,
+  side: WallSide,
   size: { width: Mm; height: Mm },
   offset: number,
   elevation: number,
 ): { offset: Mm; elevation: Mm } {
-  const fit = (value: number, max: number) => mm(Math.max(0, Math.min(Math.round(value / 10) * 10, Math.floor(max))));
+  const { start, end } = wallFaceExtents(project, wall)[side];
+  const fit = (value: number, min: number, max: number) =>
+    mm(Math.max(Math.ceil(min), Math.min(Math.round(value / 10) * 10, Math.floor(max))));
   return {
-    offset: fit(offset, wallLength(project, wall) - size.width),
-    elevation: fit(elevation, wall.height - size.height),
+    offset: fit(offset, start, end - size.width),
+    elevation: fit(elevation, 0, wall.height - size.height),
   };
+}
+
+export function sideSign(side: WallSide): 1 | -1 {
+  return side === "left" ? 1 : -1;
+}
+
+export type FaceExtent = { start: number; end: number };
+
+export function wallFaceExtents(project: Pick<Project, "nodes" | "walls">, wall: Wall): Record<WallSide, FaceExtent> {
+  const length = wallLength(project, wall);
+  const face = (side: WallSide): FaceExtent => {
+    const faceOffset = (sideSign(side) * wall.thickness) / 2;
+    return {
+      start: miterSetback(project, wall, wall.a, faceOffset),
+      end: length - miterSetback(project, wall, wall.b, faceOffset),
+    };
+  };
+  return { left: face("left"), right: face("right") };
+}
+
+const minMiterSine = Math.sin((15 * Math.PI) / 180);
+
+function miterSetback(project: Pick<Project, "nodes" | "walls">, wall: Wall, node: NodeId, faceOffset: number): number {
+  const other = cornerPartner(project, wall, node);
+  if (other === undefined) return 0;
+  const u = awayFrom(project, wall, node);
+  const v = awayFrom(project, other, node);
+  const cross = u.x * v.y - u.y * v.x;
+  if (Math.abs(cross) < minMiterSine) return 0;
+  const offsetLeftOfAway = node === wall.a ? faceOffset : -faceOffset;
+  const otherOffsetLeftOfAway = (-Math.sign(offsetLeftOfAway) * other.thickness) / 2;
+  return (offsetLeftOfAway * (u.x * v.x + u.y * v.y) - otherOffsetLeftOfAway) / cross;
+}
+
+function cornerPartner(project: Pick<Project, "nodes" | "walls">, wall: Wall, node: NodeId): Wall | undefined {
+  const walls = Object.values(project.walls).filter((x) => x.a === node || x.b === node);
+  if (walls.length !== 2) return undefined;
+  return walls[0] === wall ? walls[1] : walls[0];
+}
+
+function awayFrom(project: Pick<Project, "nodes">, wall: Wall, node: NodeId): { x: number; y: number } {
+  const d = wallDirection(project, wall);
+  return wall.a === node ? d : { x: -d.x, y: -d.y };
 }

@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { openingRect, rectFitsWall, rectsOverlap, slideOnWall, wallDirection, wallLength } from "./geometry";
+import { openingRect, rectFitsWall, rectsOverlap, slideOnWall, wallDirection, wallFaceExtents, wallLength } from "./geometry";
 import { byId, nodeId, openingId, wallId } from "./ids";
-import type { Opening, Project, Wall, WallRect } from "./project";
+import { lookup, type Opening, type Project, type Wall, type WallRect } from "./project";
+import { sampleProject } from "./sample";
 import { mm, vec2 } from "./units";
 
 const rect = (offset: number, elevation: number, width: number, height: number): WallRect => ({
@@ -42,6 +43,55 @@ describe("walls", () => {
   });
 });
 
+describe("wallFaceExtents", () => {
+  it("miters the corners of the sample room", () => {
+    const half = 150 / 2;
+    expect(wallFaceExtents(sampleProject, lookup(sampleProject.walls, wallId("w1")))).toEqual({
+      left: { start: half, end: 4000 - half },
+      right: { start: -half, end: 4000 + half },
+    });
+    expect(wallFaceExtents(sampleProject, lookup(sampleProject.walls, wallId("w2")))).toEqual({
+      left: { start: half, end: 3000 - half },
+      right: { start: -half, end: 3000 + half },
+    });
+  });
+
+  it("squares the ends where two walls are nearly collinear or fold back sharply", () => {
+    const corner = (degrees: number, otherThickness: number) => {
+      const r = (degrees * Math.PI) / 180;
+      const first: Wall = { id: wallId("first"), a: nodeId("p"), b: nodeId("q"), thickness: mm(150), height: mm(2600) };
+      const second: Wall = { id: wallId("second"), a: nodeId("q"), b: nodeId("s"), thickness: mm(otherThickness), height: mm(2600) };
+      const project: Project = {
+        ...sampleProject,
+        nodes: byId([
+          { id: nodeId("p"), at: vec2(0, 0) },
+          { id: nodeId("q"), at: vec2(3000, 0) },
+          { id: nodeId("s"), at: vec2(3000 + Math.round(3000 * Math.cos(r)), Math.round(3000 * Math.sin(r))) },
+        ]),
+        walls: byId([first, second]),
+        openings: {},
+      };
+      return wallFaceExtents(project, first);
+    };
+    expect(corner(2, 100)).toEqual({ left: { start: 0, end: 3000 }, right: { start: 0, end: 3000 } });
+    expect(corner(170, 150)).toEqual({ left: { start: 0, end: 3000 }, right: { start: 0, end: 3000 } });
+  });
+
+  it("squares the ends of a free-standing wall", () => {
+    const lone: Wall = { id: wallId("lone"), a: nodeId("p"), b: nodeId("q"), thickness: mm(100), height: mm(2600) };
+    const project: Project = {
+      ...sampleProject,
+      nodes: byId([
+        { id: nodeId("p"), at: vec2(0, 0) },
+        { id: nodeId("q"), at: vec2(3000, 4000) },
+      ]),
+      walls: byId([lone]),
+      openings: {},
+    };
+    expect(wallFaceExtents(project, lone)).toEqual({ left: { start: 0, end: 5000 }, right: { start: 0, end: 5000 } });
+  });
+});
+
 describe("rectsOverlap", () => {
   const a = rect(0, 0, 1000, 1000);
 
@@ -75,26 +125,34 @@ describe("slideOnWall", () => {
   const shelf = { width: mm(600), height: mm(30) };
 
   it("snaps to 10 mm", () => {
-    expect(slideOnWall(project, w1, shelf, 1234.4, 567)).toEqual({ offset: 1230, elevation: 570 });
+    expect(slideOnWall(project, w1, "left", shelf, 1234.4, 567)).toEqual({ offset: 1230, elevation: 570 });
   });
 
   it("stops at the start of the wall and at the floor", () => {
-    expect(slideOnWall(project, w1, shelf, -200, -3)).toEqual({ offset: 0, elevation: 0 });
+    expect(slideOnWall(project, w1, "left", shelf, -200, -3)).toEqual({ offset: 0, elevation: 0 });
   });
 
-  it("stops where the piece reaches the end of the wall and the top", () => {
-    expect(slideOnWall(project, w1, shelf, 4800, 2590)).toEqual({ offset: 4400, elevation: 2570 });
+  it("stops where the piece reaches the end of its face and the top", () => {
+    expect(slideOnWall(project, w1, "right", shelf, 4800, 2590)).toEqual({ offset: 4175, elevation: 2570 });
   });
 
   it("stays inside a wall whose length is not a whole number", () => {
     const diagonal: Wall = { ...w1, b: nodeId("far") };
     const tilted: Project = { ...project, nodes: { ...project.nodes, [nodeId("far")]: { id: nodeId("far"), at: vec2(1000, 1000) } } };
-    const placed = slideOnWall(tilted, diagonal, shelf, 900, 1000);
+    const placed = slideOnWall(tilted, diagonal, "left", shelf, 900, 1000);
     expect(placed.offset).toBe(814);
-    expect(rectFitsWall(tilted, diagonal, { ...placed, ...shelf })).toBe(true);
+    expect(rectFitsWall(tilted, diagonal, "left", { ...placed, ...shelf })).toBe(true);
+  });
+
+  it("stops at the end of the face the piece hangs on, corner included", () => {
+    const w4 = lookup(sampleProject.walls, wallId("w4"));
+    expect(slideOnWall(sampleProject, w4, "left", shelf, 2900, 1200).offset).toBe(2325);
+    expect(slideOnWall(sampleProject, w4, "left", shelf, -200, 1200).offset).toBe(75);
+    expect(slideOnWall(sampleProject, w4, "right", shelf, 2900, 1200).offset).toBe(2475);
+    expect(slideOnWall(sampleProject, w4, "right", shelf, -200, 1200).offset).toBe(-75);
   });
 
   it("pins a piece wider or taller than the wall to the corner", () => {
-    expect(slideOnWall(project, w1, { width: mm(6000), height: mm(3000) }, 300, 300)).toEqual({ offset: 0, elevation: 0 });
+    expect(slideOnWall(project, w1, "left", { width: mm(6000), height: mm(3000) }, 300, 300)).toEqual({ offset: 0, elevation: 0 });
   });
 });
