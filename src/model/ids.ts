@@ -17,3 +17,12 @@ export const pieceTypeId = (s: string) => s as PieceTypeId;
 export function byId<K extends string, T extends { id: K }>(items: T[]): Record<K, T> {
   return Object.fromEntries(items.map((item) => [item.id, item])) as Record<K, T>;
 }
+
+export function freshIds<K extends string>(taken: Record<K, unknown>, prefix: string, count: number): K[] {
+  const ids: K[] = [];
+  for (let k = 1; ids.length < count; k++) {
+    const id = `${prefix}${k}` as K;
+    if (!Object.hasOwn(taken, id)) ids.push(id);
+  }
+  return ids;
+}
