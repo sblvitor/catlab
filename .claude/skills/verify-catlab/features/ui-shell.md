@@ -21,7 +21,7 @@ A toolbar runs across the top: the plan tools (`Parede`, `Porta`, `Janela`, `Zon
 - Click a tool in the toolbar, or a row in the tree on the left.
 - Type a value in a properties field and press Enter or leave the field.
 - Press Delete, or click `Apagar`, with focus outside a text field.
-- Click `Paleta` (or Ctrl+K in a build), type `Prateleira`, press Enter.
+- Click `Paleta` (or press Ctrl+K), type `Prateleira`, press Enter.
 - Click `Salvar` or press Ctrl+S; click `Abrir` or press Ctrl+O and pick a `.json` file.
 
 ## Driving it with catlab-verify
@@ -43,7 +43,7 @@ Preconditions:
 
 ## Gotchas
 
-- In `vite` dev, Vite DevTools binds Ctrl+K to its own palette in a capture listener on `window`, so the app never sees it. `palette` clicks the `Paleta` button by default; `--key` presses Ctrl+K, which only reaches the app without DevTools.
+- `palette` clicks the `Paleta` button by default; `--key` presses Ctrl+K.
 - Shortcuts are ignored while focus is in a text field. After `prop-set`, focus stays in the field, so move it (`tree-select`) before `key Control+z` or `key Delete`.
 - `tree-select` matches the row label exactly, including the `·` and the length: `$V tree-select Parede w3 · 4000 mm`.
 - A new piece goes on the wall's room-facing face. On `w1` and `w2` that face points away from the default camera, so add on `w3` or `w4` to see it, or orbit.

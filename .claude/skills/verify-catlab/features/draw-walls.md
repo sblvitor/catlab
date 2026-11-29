@@ -56,4 +56,3 @@ The steps below draw a 4 × 3 m room to the right of the sample, with corners (6
 - Redo after an undo-while-drawing resumes drawing from the restored corner. That is current behavior.
 - The 3D camera animates a refit when the walls' extent changes; `state` waits for it to settle. The orbit angle is kept.
 - Pieces are not drawn in the plan yet. Clicking the middle of a wall does not split it: there are no T-junctions yet.
-- The Vite DevTools badge covers the start of the status line in screenshots. Read `plan.status` instead.

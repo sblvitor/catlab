@@ -12,7 +12,7 @@ catlab is a single-page web app (`src/App.tsx`) that shows the hard-coded `sampl
 - Middle: the 2D plan (`src/plan/PlanView.tsx`), an SVG (`aria-label="Planta"`). The wall tool places corners with snapping, digits + Enter give a typed length, and each wall shows a dimension. The other tools place a door, window or blocked wall zone on the hovered wall. The plan draws openings and wall zones, and the selected one in blue. A status line under it (`aria-live`) says what the next click does.
 - Right: the 3D view (`src/view3d/Viewer.tsx`), a WebGL canvas. Pieces (Prateleira, Nicho, Ponte from `src/model/catalog.ts`) hang on wall faces and can be dragged; pressing one selects it (blue outline). A floating list (`aria-label="Avisos de posicionamento"`) shows placement warnings.
 
-Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y undo and redo, Delete deletes the selection, Ctrl+S saves, Ctrl+O opens and Ctrl+K opens the command palette, all ignored while focus is in a text field. Under `vite` dev, Vite DevTools takes Ctrl+K before the app sees it, so drive the palette through its button. Salvar downloads `catlab.json`; Abrir reads one back and shows a toast when the file is invalid. A reload resets to the sample. Pieces are not drawn in the plan.
+Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y undo and redo, Delete deletes the selection, Ctrl+S saves, Ctrl+O opens and Ctrl+K opens the command palette, all ignored while focus is in a text field. Salvar downloads `catlab.json`; Abrir reads one back and shows a toast when the file is invalid. A reload resets to the sample. Pieces are not drawn in the plan.
 
 All driving goes through one helper, `bin/catlab-verify`, run from the repo root:
 

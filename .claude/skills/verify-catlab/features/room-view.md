@@ -30,4 +30,3 @@ Preconditions:
 - Orbit has damping inertia, so a fast drag keeps rotating after release. The driver moves in small steps and waits for the camera to settle. Still, `orbit --dy` of more than ~100 px quickly ends in a straight-down view.
 - In a straight-down view, no piece can be grabbed, because the press ray is parallel to the wall faces. See `drag-piece.md`.
 - The radiator zone (red, on `w2`) is only visible from angles that look at the inside of the right wall.
-- The small Vite DevTools badge in the bottom-left corner is dev-only chrome, not part of the app.

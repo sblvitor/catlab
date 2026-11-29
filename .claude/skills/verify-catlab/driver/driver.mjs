@@ -318,7 +318,6 @@ switch (command) {
     break;
   }
   case "palette": {
-    // In `vite` dev, Vite DevTools takes Ctrl+K for its own palette before the app sees it, so the default is the button.
     const query = args.filter((a) => a !== "--key").join(" ");
     const before = await settled();
     if (args.includes("--key")) await page.keyboard.press("Control+k");
