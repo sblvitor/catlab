@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { openingRect, rectFitsWall, rectsOverlap, slideOnWall, wallDirection, wallFaceExtents, wallLength } from "./geometry";
+import { apply } from "./commands";
+import { openingRect, rectFitsWall, rectsOverlap, slideOnWall, usableSpan, wallDirection, wallFaceExtents, wallLength } from "./geometry";
 import { byId, nodeId, openingId, wallId } from "./ids";
 import { lookup, type Opening, type Project, type Wall, type WallRect } from "./project";
 import { sampleProject } from "./sample";
@@ -110,13 +111,13 @@ describe("rectsOverlap", () => {
 
 describe("openingRect", () => {
   it("puts doors on the floor", () => {
-    const door: Opening = { id: openingId("d"), wallId: wallId("w1"), kind: "door", rect: { offset: mm(400), width: mm(800), height: mm(2100) } };
+    const door: Opening = { id: openingId("d"), wallId: wallId("w1"), kind: "door", rect: { offset: mm(400), width: mm(800), height: mm(2100) }, swing: { side: "left", hinge: "start" } };
     expect(openingRect(door)).toEqual(rect(400, 0, 800, 2100));
   });
 
   it("cannot represent a door with a sill", () => {
     // @ts-expect-error doors have no elevation
-    const door: Opening = { id: openingId("d"), wallId: wallId("w1"), kind: "door", rect: rect(400, 300, 800, 2100) };
+    const door: Opening = { id: openingId("d"), wallId: wallId("w1"), kind: "door", rect: rect(400, 300, 800, 2100), swing: { side: "left", hinge: "start" } };
     expect(door.kind).toBe("door");
   });
 });
@@ -154,5 +155,40 @@ describe("slideOnWall", () => {
 
   it("pins a piece wider or taller than the wall to the corner", () => {
     expect(slideOnWall(project, w1, "left", { width: mm(6000), height: mm(3000) }, 300, 300)).toEqual({ offset: 0, elevation: 0 });
+  });
+});
+
+describe("usableSpan", () => {
+  const tee = apply(sampleProject, {
+    type: "addWall",
+    wallId: wallId("w5"),
+    from: { node: nodeId("n2") },
+    to: { at: vec2(4000, -1000), nodeId: nodeId("n5") },
+    thickness: mm(150),
+    height: mm(2600),
+  });
+  const w1 = lookup(tee.walls, wallId("w1"));
+  const shelf = { width: mm(600), height: mm(30) };
+
+  it("is the face at a mitred corner", () => {
+    expect(usableSpan(sampleProject, lookup(sampleProject.walls, wallId("w1")), "left")).toEqual({ start: 75, end: 3925 });
+    expect(usableSpan(sampleProject, lookup(sampleProject.walls, wallId("w1")), "right")).toEqual({ start: -75, end: 4075 });
+  });
+
+  it("stops both faces short of a wall crossing in T, while the face itself still reaches the node", () => {
+    expect(usableSpan(tee, w1, "left")).toEqual({ start: 75, end: 3925 });
+    expect(usableSpan(tee, w1, "right")).toEqual({ start: -75, end: 3925 });
+    expect(wallFaceExtents(tee, w1).right.end).toBe(4000);
+  });
+
+  it("cuts through only where both faces are usable", () => {
+    expect(usableSpan(tee, w1, "through")).toEqual({ start: 75, end: 3925 });
+    expect(usableSpan(sampleProject, lookup(sampleProject.walls, wallId("w1")), "through")).toEqual({ start: 75, end: 3925 });
+  });
+
+  it("keeps fitting and sliding pieces out of the T", () => {
+    expect(rectFitsWall(tee, w1, "right", { ...shelf, offset: mm(3325), elevation: mm(1000) })).toBe(true);
+    expect(rectFitsWall(tee, w1, "right", { ...shelf, offset: mm(3326), elevation: mm(1000) })).toBe(false);
+    expect(slideOnWall(tee, w1, "right", shelf, 3900, 1000).offset).toBe(3325);
   });
 });

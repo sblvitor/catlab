@@ -9,8 +9,12 @@ export type WallSide = "left" | "right";
 
 export type WallRect = { offset: Mm; elevation: Mm; width: Mm; height: Mm };
 
+export type DoorHinge = "start" | "end";
+
+export type DoorSwing = { side: WallSide; hinge: DoorHinge };
+
 export type Opening =
-  | { id: OpeningId; wallId: WallId; kind: "door"; rect: Omit<WallRect, "elevation"> & { elevation?: never } }
+  | { id: OpeningId; wallId: WallId; kind: "door"; rect: Omit<WallRect, "elevation"> & { elevation?: never }; swing: DoorSwing }
   | { id: OpeningId; wallId: WallId; kind: "window"; rect: WallRect };
 
 export type Zone =

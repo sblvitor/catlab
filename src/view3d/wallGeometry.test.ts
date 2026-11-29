@@ -124,7 +124,13 @@ describe("wallMesh", () => {
     const project: Project = {
       ...sampleProject,
       openings: byId([
-        { id: openingId("near-start"), wallId: wallId("w1"), kind: "door", rect: { offset: mm(30), width: mm(800), height: mm(2100) } },
+        {
+          id: openingId("near-start"),
+          wallId: wallId("w1"),
+          kind: "door",
+          rect: { offset: mm(30), width: mm(800), height: mm(2100) },
+          swing: { side: "left", hinge: "start" },
+        },
         {
           id: openingId("near-end"),
           wallId: wallId("w1"),

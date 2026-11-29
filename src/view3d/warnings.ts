@@ -1,15 +1,16 @@
 import type { Catalog } from "../model/catalog";
-import type { PieceId } from "../model/ids";
-import { checkPlacement, type PlacementIssue } from "../model/placement";
+import type { OpeningId, PieceId } from "../model/ids";
+import { checkOpening, checkPlacement, type OpeningIssue, type PlacementIssue } from "../model/placement";
 import { lookup, type Opening, type Piece, type Project } from "../model/project";
+import { openingLabel } from "../shell/tree";
 
-export type Warning = { pieceId: PieceId; text: string };
+export type Warning = { item: { kind: "piece"; id: PieceId } | { kind: "opening"; id: OpeningId }; text: string };
 
 const openingNames: Record<Opening["kind"], string> = { door: "porta", window: "janela" };
 
 export function placementWarnings(project: Project, catalog: Catalog): Warning[] {
   const name = (piece: Piece) => lookup(catalog, piece.typeId).name;
-  const problem = (issue: PlacementIssue): string => {
+  const pieceProblem = (issue: PlacementIssue): string => {
     switch (issue.kind) {
       case "outside-wall":
         return "sai da parede";
@@ -21,7 +22,27 @@ export function placementWarnings(project: Project, catalog: Catalog): Warning[]
         return `sobrepõe a peça ${name(lookup(project.pieces, issue.pieceId))}`;
     }
   };
-  return Object.values(project.pieces).flatMap((piece) =>
-    checkPlacement(project, catalog, piece).map((issue) => ({ pieceId: piece.id, text: `${name(piece)} ${problem(issue)}` })),
-  );
+  const openingProblem = (issue: OpeningIssue): string => {
+    switch (issue.kind) {
+      case "outside-span":
+        return "sai da parede";
+      case "taller-than-wall":
+        return "é mais alta que a parede";
+      case "overlaps-opening": {
+        const other = lookup(project.openings, issue.openingId);
+        return `sobrepõe a ${openingNames[other.kind]} ${other.id}`;
+      }
+    }
+  };
+  return [
+    ...Object.values(project.pieces).flatMap((piece) =>
+      checkPlacement(project, catalog, piece).map((issue): Warning => ({ item: { kind: "piece", id: piece.id }, text: `${name(piece)} ${pieceProblem(issue)}` })),
+    ),
+    ...Object.values(project.openings).flatMap((opening) =>
+      checkOpening(project, opening).map((issue): Warning => ({
+        item: { kind: "opening", id: opening.id },
+        text: `${openingLabel(opening)} ${openingProblem(issue)}`,
+      })),
+    ),
+  ];
 }

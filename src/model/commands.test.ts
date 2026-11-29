@@ -57,7 +57,7 @@ describe("apply", () => {
     const w2 = sampleProject.walls[wallId("w2")];
     expect(apply(sampleProject, { type: "resizeWall", wallId: w2.id, thickness: w2.thickness, height: w2.height })).toBe(sampleProject);
     const door = sampleProject.openings[openingId("door")] as Extract<Opening, { kind: "door" }>;
-    expect(apply(sampleProject, { type: "updateOpening", opening: { ...door, rect: { ...door.rect } } })).toBe(sampleProject);
+    expect(apply(sampleProject, { type: "updateOpening", opening: { ...door, rect: { ...door.rect }, swing: { ...door.swing } } })).toBe(sampleProject);
     const radiator = sampleProject.zones[zoneId("radiator")];
     expect(apply(sampleProject, { type: "updateZone", zone: structuredClone(radiator) })).toBe(sampleProject);
   });
@@ -74,6 +74,13 @@ describe("apply", () => {
     expect(project.walls[wallId("w2")]).toEqual({ ...sampleProject.walls[wallId("w2")], thickness: 200, height: 2800 });
     expect(project.openings[openingId("window")].rect).toEqual({ ...window.rect, elevation: 900 });
     expect(project.zones[zoneId("radiator")]).toEqual({ ...radiator, side: "right", rect: { ...radiator.rect, width: 800 } });
+  });
+
+  it("changes only where a door swings", () => {
+    const door = sampleProject.openings[openingId("door")] as Extract<Opening, { kind: "door" }>;
+    const swung = apply(sampleProject, { type: "updateOpening", opening: { ...door, swing: { side: "right", hinge: "end" } } });
+    expect(swung).not.toBe(sampleProject);
+    expect(swung.openings[openingId("door")]).toEqual({ ...door, swing: { side: "right", hinge: "end" } });
   });
 
   it("accepts a piece placement that only has placement warnings", () => {

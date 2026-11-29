@@ -42,7 +42,7 @@ export function rectsOverlap(a: WallRect, b: WallRect): boolean {
 }
 
 export function rectFitsWall(project: Pick<Project, "nodes" | "walls">, wall: Wall, side: WallSide, rect: WallRect): boolean {
-  const { start, end } = wallFaceExtents(project, wall)[side];
+  const { start, end } = usableSpan(project, wall, side);
   return (
     rect.offset >= start &&
     rect.elevation >= 0 &&
@@ -59,7 +59,7 @@ export function slideOnWall(
   offset: number,
   elevation: number,
 ): { offset: Mm; elevation: Mm } {
-  const { start, end } = wallFaceExtents(project, wall)[side];
+  const { start, end } = usableSpan(project, wall, side);
   const fit = (value: number, min: number, max: number) =>
     mm(Math.max(Math.ceil(min), Math.min(Math.round(value / 10) * 10, Math.floor(max))));
   return {
@@ -70,6 +70,10 @@ export function slideOnWall(
 
 export function sideSign(side: WallSide): 1 | -1 {
   return side === "left" ? 1 : -1;
+}
+
+export function oppositeSide(side: WallSide): WallSide {
+  return side === "left" ? "right" : "left";
 }
 
 export type FaceExtent = { start: number; end: number };
@@ -84,6 +88,27 @@ export function wallFaceExtents(project: Pick<Project, "nodes" | "walls">, wall:
     };
   };
   return { left: face("left"), right: face("right") };
+}
+
+export type SpanAcross = WallSide | "through";
+
+export function usableSpan(project: Pick<Project, "nodes" | "walls">, wall: Wall, across: SpanAcross): FaceExtent {
+  const faces = wallFaceExtents(project, wall);
+  const face =
+    across === "through"
+      ? { start: Math.max(faces.left.start, faces.right.start), end: Math.min(faces.left.end, faces.right.end) }
+      : faces[across];
+  const atA = junctionInset(project, wall, wall.a);
+  const atB = junctionInset(project, wall, wall.b);
+  return {
+    start: atA === null ? face.start : Math.max(face.start, atA),
+    end: atB === null ? face.end : Math.min(face.end, wallLength(project, wall) - atB),
+  };
+}
+
+function junctionInset(project: Pick<Project, "walls">, wall: Wall, node: NodeId): number | null {
+  const others = Object.values(project.walls).filter((w) => w !== wall && (w.a === node || w.b === node));
+  return others.length < 2 ? null : Math.max(...others.map((w) => w.thickness)) / 2;
 }
 
 const minMiterSine = Math.sin((15 * Math.PI) / 180);

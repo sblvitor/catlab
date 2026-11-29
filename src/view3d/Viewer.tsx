@@ -28,11 +28,12 @@ type Props = {
   project: Project;
   catalog: Catalog;
   execute: (command: Command) => void;
+  fitRequest: number;
   selectedPiece: PieceId | null;
   onSelectPiece: (id: PieceId) => void;
 };
 
-export function Viewer({ project, catalog, execute, selectedPiece, onSelectPiece }: Props) {
+export function Viewer({ project, catalog, execute, fitRequest, selectedPiece, onSelectPiece }: Props) {
   const [drag, setDrag] = useState<PieceDrag | null>(null);
   const [hovered, setHovered] = useState<PieceId | null>(null);
   const shown = useMemo(
@@ -40,7 +41,7 @@ export function Viewer({ project, catalog, execute, selectedPiece, onSelectPiece
     [project, drag],
   );
   const warnings = useMemo(() => placementWarnings(shown, catalog), [shown, catalog]);
-  const warned = new Set(warnings.map((w) => w.pieceId));
+  const warned = new Set(warnings.flatMap((w) => (w.item.kind === "piece" ? [w.item.id] : [])));
   const dragging = drag !== null;
   useEffect(() => {
     if (!dragging) return;
@@ -110,7 +111,7 @@ export function Viewer({ project, catalog, execute, selectedPiece, onSelectPiece
           {Object.values(shown.walls).map((wall) => (
             <WallSolid key={wall.id} structure={structure} wall={wall} />
           ))}
-          <RefitOnExtentChange extent={box.isEmpty() ? "" : [...box.min.toArray(), ...box.max.toArray()].join(",")} />
+          <Refit empty={box.isEmpty()} request={fitRequest} />
         </Bounds>
         {Object.values(shown.pieces).map((piece) => {
           const type = lookup(catalog, piece.typeId);
@@ -169,14 +170,14 @@ export function Viewer({ project, catalog, execute, selectedPiece, onSelectPiece
   );
 }
 
-function RefitOnExtentChange({ extent }: { extent: string }) {
+function Refit({ empty, request }: { empty: boolean; request: number }) {
   const bounds = useBounds();
-  const fitted = useRef(extent);
+  const last = useRef({ empty, request });
   useEffect(() => {
-    if (fitted.current === extent) return;
-    fitted.current = extent;
-    bounds.refresh().reset().fit().clip();
-  }, [bounds, extent]);
+    const was = last.current;
+    last.current = { empty, request };
+    if (was.request !== request || (was.empty && !empty)) bounds.refresh().reset().fit().clip();
+  }, [bounds, empty, request]);
   return null;
 }
 

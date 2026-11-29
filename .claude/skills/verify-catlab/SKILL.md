@@ -12,7 +12,7 @@ catlab is a single-page web app (`src/App.tsx`) that shows the hard-coded `sampl
 - Middle: the 2D plan (`src/plan/PlanView.tsx`), an SVG (`aria-label="Planta"`). The wall tool places corners with snapping, digits + Enter give a typed length, and each wall shows a dimension. The other tools place a door, window or blocked wall zone on the hovered wall. The plan draws openings and wall zones, and the selected one in blue. A status line under it (`aria-live`) says what the next click does.
 - Right: the 3D view (`src/view3d/Viewer.tsx`), a WebGL canvas. Pieces (Prateleira, Nicho, Ponte from `src/model/catalog.ts`) hang on wall faces and can be dragged; pressing one selects it (blue outline). A floating list (`aria-label="Avisos de posicionamento"`) shows placement warnings.
 
-Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y undo and redo, Delete deletes the selection, Ctrl+S saves, Ctrl+O opens and Ctrl+K opens the command palette, all ignored while focus is in a text field. Under `vite` dev, Vite DevTools takes Ctrl+K before the app sees it, so drive the palette through its button. Salvar downloads `catlab.json`; Abrir reads one back and shows a toast when the file is invalid. A reload resets to the sample. Pieces are not drawn in the plan.
+Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y undo and redo, Delete deletes the selection, Ctrl+S saves, Ctrl+O opens and Ctrl+K opens the command palette, F (Enquadrar) refits the 3D. In a properties field, Ctrl+Z first reverts an uncommitted draft, then undo and redo act on the project; every other shortcut is ignored there and in other text fields (palette search). Salvar downloads `catlab.json`; Abrir reads one back and shows a toast when the file is invalid. A reload resets to the sample. Pieces are not drawn in the plan.
 
 All driving goes through one helper, `bin/catlab-verify`, run from the repo root:
 
@@ -31,7 +31,7 @@ eval "$($V up)"        # prints `export CATLAB_RUN=<id>`; eval it so later comma
 - Installs repo deps if `node_modules` is missing, and the driver's own `playwright-core` (in `driver/node_modules`, gitignored).
 - Starts Vite on a free 127.0.0.1 port with `--strictPort --bypass-lock`. Vite 8 refuses a second dev server per project otherwise, and the user often has their own `pnpm dev` on :5173. Never drive that one.
 - Starts a headless Chromium (newest in `~/.cache/ms-playwright`, or `$CATLAB_CHROME`) with SwiftShader WebGL, its own profile, and a free CDP port.
-- Loads the app and waits until it is usable: the plan has fitted its view, the R3F scene contains the pieces, and the camera has stopped moving. drei `<Bounds>` animates the initial fit, and again whenever the walls' extent changes.
+- Loads the app and waits until it is usable: the plan has fitted its view, the R3F scene has a wall mesh for each plan wall, and the camera has stopped moving. drei `<Bounds>` animates the initial fit, and again when the first wall appears in an empty project or on Enquadrar (`f`).
 
 It prints `ready: <url> (evidence: <dir>)` on stderr. If startup fails, it kills what it started and exits non-zero. Each run is fully isolated (own port, browser, profile, in-memory state), so parallel runs are safe.
 
@@ -53,7 +53,7 @@ Every command prints JSON and appends `{at, command, args, result}` to `<evidenc
 
 | Command | What the user does | Output |
 |---|---|---|
-| `$V state` | looks at the screen | `{ready, title, cursor, warnings[], walls3d, plan, tree, properties, toolbar, palette, toasts, pieces[]}` |
+| `$V state` | looks at the screen | `{ready, title, cursor, zoom3d, warnings[], walls3d, plan, tree, properties, toolbar, palette, alert, toasts, pieces[]}` |
 | `$V plan-move <x> <y>` | moves the mouse over the plan to plan point (x, y) in mm | `{action, before, after}` with `walls3d` and `plan` only |
 | `$V plan-click <x> <y>` | moves there and left-clicks (places a corner, or a door/window/zone with a place tool; focuses the plan) | same |
 | `$V plan-tool <Label>` | clicks the tool toggle with that label in the toolbar (`Parede`, `Porta`, `Janela`, `Zona impedida`; focuses the plan) | same |
@@ -90,10 +90,10 @@ Changes in `plan_mm` and `bottom_mm` are the observable proof of a move. The off
 
 - `tool`: the label of the pressed tool toggle (`Parede`, `Porta`, `Janela`, `Zona impedida`).
 - `walls[]`: `{id, from: [x, y], to: [x, y]}`, the centreline of each wall polygon, in model order.
-- `openings[]`: `{id, kind: "door"|"window", wall, offset, width}`, in model order.
+- `openings[]`: `{id, kind: "door"|"window", wall, offset, width}`, in model order. Doors add `swing: {side: "left"|"right", hinge: "start"|"end"}`, the face the leaf opens toward and the end of the opening it hinges on.
 - `zones[]`: `{id, kind: "wall", side, wall, offset, width}` for wall zones, `{id, kind: "floor"}` for floor zones.
-- `preview`: `{what: "door"|"window"|"zone", problem}` while a place tool hovers a wall, else null. `problem` is null, `no-room` or `overlaps-opening`; with a problem the preview is red and a click does nothing.
-- `dimensions[]`: `{for, text}`, one per wall (`for` is the wall id) plus `for: "preview"` for the live dimension while drawing a wall or placing an item (its width).
+- `preview`: `{what: "door"|"window"|"zone", problem}` while a place tool hovers a wall, else null. `problem` is null, `no-room`, `taller-than-wall` or `overlaps-opening`; with a problem the preview is red and a click does nothing.
+- `dimensions[]`: `{for, text, at}`, one per wall (`for` is the wall id, `at` is the label position in plan mm, so it shows which side of the wall the dimension sits on) plus `for: "preview"` for the live dimension while drawing a wall or placing an item (its width).
 - `status`: the status line text. `Clique para começar uma parede` means the wall tool is idle; `Clique o próximo canto…` means a wall is being drawn; `Comprimento: <n> mm…` shows the typed buffer. With a place tool it starts `Clique numa parede para pôr…`, `Largura: <n> mm…` with a typed width, or names the problem.
 - `focused`: true when the plan has keyboard focus, so `type` and `key Enter` reach it.
 - `selected`: ids of the walls, openings and zones drawn as selected.
@@ -101,13 +101,14 @@ Changes in `plan_mm` and `bottom_mm` are the observable proof of a move. The off
 The shell fields come from the DOM:
 
 - `tree[]`: `{label, level, selected}` for each rendered tree row; rows under a collapsed wall are not rendered.
-- `properties`: `{title, fields: [{label, value}]}` for the selected item, or null. Numeric labels end in ` (mm)`; `Lado` reads `Esquerdo` or `Direito`.
+- `properties`: `{title, fields: [{label, value}], focused}` for the selected item, or null. `focused` is the label of the field that has keyboard focus. Numeric labels end in ` (mm)`; `Lado` and a door's `Abre para` read `Esquerdo` or `Direito`, and `Dobradiça` reads `Início` or `Fim`. `prop-side` clicks any of these options by its name.
 - `toolbar[]`: `{label, disabled}` for the toolbar buttons after the tool toggles.
 - `palette`: the command labels while the palette is open, else null.
+- `alert`: `{title, description, buttons[]}` while a confirmation (alert dialog) is open, else null.
 - `toasts[]`: the text of each toast, title and description run together.
 - `pieces[].selected`: true when the piece has the blue selection outline.
 
-`walls3d` counts the wall meshes in the R3F scene, which is the 3D side of the same proof.
+`walls3d` counts the wall meshes in the R3F scene, which is the 3D side of the same proof. `zoom3d` is the 3D camera zoom, which changes on a refit or a wheel zoom.
 
 `plan-move`/`plan-click` map plan millimetres to the screen through the plan SVG's own `getScreenCTM()` (y negated) and refuse a point outside the plan with a hint to zoom out. Clicks then land wherever the app's snapping puts them, so assert on `plan.walls`, not on the coordinates you passed.
 

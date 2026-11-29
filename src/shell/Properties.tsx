@@ -4,8 +4,8 @@ import { NumberInput, NumberInputControl, NumberInputDecrement, NumberInputGroup
 import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from "@ui-sdk/react/segmented-control";
 import { useState } from "react";
 import type { Command } from "../model/commands";
-import type { WallSide } from "../model/project";
 import { mm, type Mm } from "../model/units";
+import { matchesKeys } from "./actions";
 import type { BoundField, Inspection } from "./properties";
 
 type Props = { inspection: Inspection | null; execute: (command: Command) => void; onDelete: () => void };
@@ -28,22 +28,25 @@ export function Properties({ inspection, execute, onDelete }: Props) {
 }
 
 function PropertyField({ field, execute }: { field: BoundField; execute: (command: Command) => void }) {
-  if (field.kind === "side") {
+  if (field.kind === "choice") {
     return (
       <Field>
         <FieldLabel>{field.label}</FieldLabel>
-        <SegmentedControl value={field.value} onValueChange={(value) => value !== null && execute(field.command(value as WallSide))}>
+        <SegmentedControl value={field.value} onValueChange={(value) => value !== null && execute(field.command(value))}>
           <SegmentedControlIndicator />
-          <SegmentedControlItem value="left">Esquerdo</SegmentedControlItem>
-          <SegmentedControlItem value="right">Direito</SegmentedControlItem>
+          {field.options.map((option) => (
+            <SegmentedControlItem key={option.value} value={option.value}>
+              {option.label}
+            </SegmentedControlItem>
+          ))}
         </SegmentedControl>
       </Field>
     );
   }
-  return <MmField label={field.label} value={field.value} min={field.min} onCommit={(value) => execute(field.command(value))} />;
+  return <MmField label={field.label} value={field.value} min={field.min} max={field.max} onCommit={(value) => execute(field.command(value))} />;
 }
 
-function MmField({ label, value, min, onCommit }: { label: string; value: Mm; min?: number; onCommit: (value: Mm) => void }) {
+function MmField({ label, value, min, max, onCommit }: { label: string; value: Mm; min?: number; max?: number; onCommit: (value: Mm) => void }) {
   const [draft, setDraft] = useState<number | null>(value);
   const [shown, setShown] = useState(value);
   if (shown !== value) {
@@ -61,13 +64,21 @@ function MmField({ label, value, min, onCommit }: { label: string; value: Mm; mi
           else onCommit(mm(Math.round(next)));
         }}
         min={min}
+        max={max}
         step={1}
         largeStep={100}
         format={{ useGrouping: false }}
       >
         <NumberInputGroup>
           <NumberInputDecrement aria-label={`Diminuir ${label.toLowerCase()}`} />
-          <NumberInputControl />
+          <NumberInputControl
+            data-property-field
+            onKeyDown={(event) => {
+              if (draft === value || !matchesKeys("mod+z", event)) return;
+              event.preventDefault();
+              setDraft(value);
+            }}
+          />
           <NumberInputIncrement aria-label={`Aumentar ${label.toLowerCase()}`} />
         </NumberInputGroup>
       </NumberInput>

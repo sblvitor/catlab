@@ -3,6 +3,7 @@ import { freshIds, type NodeId, type WallId } from "../model/ids";
 import type { Node, Project } from "../model/project";
 import { mm, vec2, type Vec2 } from "../model/units";
 import type { Snap } from "./snap";
+import { typedMm } from "./typedLength";
 
 export type WallTool = { mode: "idle" } | { mode: "drawing"; start: Snap; typed: string };
 
@@ -27,11 +28,11 @@ export function liveTool(project: Project, tool: WallTool): WallTool {
 }
 
 export function typedEnd(start: Vec2, toward: { x: number; y: number }, typed: string): Vec2 | null {
-  const length = Number(typed);
+  const length = typedMm(typed);
   const dx = toward.x - start.x;
   const dy = toward.y - start.y;
   const distance = Math.hypot(dx, dy);
-  if (typed === "" || !(length > 0) || distance === 0) return null;
+  if (length === null || distance === 0) return null;
   return vec2(Math.round(start.x + (dx / distance) * length) + 0, Math.round(start.y + (dy / distance) * length) + 0);
 }
 

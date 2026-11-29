@@ -20,7 +20,13 @@ export const sampleProject: Project = {
   ]),
   walls: byId([wall("w1", n[0], n[1]), wall("w2", n[1], n[2]), wall("w3", n[2], n[3]), wall("w4", n[3], n[0])]),
   openings: byId([
-    { id: openingId("door"), wallId: wallId("w1"), kind: "door", rect: { offset: mm(400), width: mm(800), height: mm(2100) } },
+    {
+      id: openingId("door"),
+      wallId: wallId("w1"),
+      kind: "door",
+      rect: { offset: mm(400), width: mm(800), height: mm(2100) },
+      swing: { side: "left", hinge: "start" },
+    },
     {
       id: openingId("window"),
       wallId: wallId("w3"),

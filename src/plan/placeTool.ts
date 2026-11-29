@@ -1,8 +1,10 @@
 import type { Command } from "../model/commands";
-import { openingRect, rectsOverlap, wallDirection, wallEnds, wallFaceExtents, wallLength, type FaceExtent } from "../model/geometry";
-import { freshIds, type NodeId, type OpeningId, type WallId, type ZoneId } from "../model/ids";
-import { lookup, type Project, type Wall, type WallRect, type WallSide } from "../model/project";
+import { openingRect, rectsOverlap, usableSpan, wallDirection, wallEnds, wallLength } from "../model/geometry";
+import { freshIds, type OpeningId, type WallId, type ZoneId } from "../model/ids";
+import { lookup, type Opening, type Project, type Wall, type WallRect, type WallSide, type Zone } from "../model/project";
+import { insideSides } from "../model/room";
 import { mm, type Mm } from "../model/units";
+import { typedMm } from "./typedLength";
 import type { Point } from "./view";
 import type { WallTool } from "./wallTool";
 
@@ -44,7 +46,7 @@ export function wallAt(project: Pick<Project, "nodes" | "walls">, point: Point, 
   return nearest;
 }
 
-export type PlacementProblem = { kind: "no-room" } | { kind: "overlaps-opening"; openingId: OpeningId };
+export type PlacementProblem = { kind: "no-room" } | { kind: "taller-than-wall" } | { kind: "overlaps-opening"; openingId: OpeningId };
 
 export type Placement = { what: Placeable; wallId: WallId; side: WallSide; rect: WallRect; problem: PlacementProblem | null };
 
@@ -52,34 +54,15 @@ export function placement(project: Project, what: Placeable, hit: WallHit, typed
   const wall = lookup(project.walls, hit.wallId);
   const preset = presets[what];
   const side: WallSide = hit.towardLeft >= 0 ? "left" : "right";
-  const typedWidth = Number(typed);
-  const width = Number.isInteger(typedWidth) && typedWidth > 0 ? mm(typedWidth) : preset.width;
-  const faces = wallFaceExtents(project, wall);
-  const span = clearOfJunctions(
-    project,
-    wall,
-    preset.cutsThrough
-      ? { start: Math.max(faces.left.start, faces.right.start), end: Math.min(faces.left.end, faces.right.end) }
-      : faces[side],
-  );
+  const width = typedMm(typed) ?? preset.width;
+  const span = usableSpan(project, wall, preset.cutsThrough ? "through" : side);
   const min = Math.ceil(span.start);
   const max = Math.floor(span.end - width);
   const offset = mm(Math.max(min, Math.min(Math.round((hit.along - width / 2) / 10) * 10, max)));
   const rect: WallRect = { offset, width, ...preset.vertical(wall) };
-  return { what, wallId: wall.id, side, rect, problem: max < min ? { kind: "no-room" } : overlap(project, preset, wall.id, rect) };
-}
-
-function clearOfJunctions(project: Pick<Project, "nodes" | "walls">, wall: Wall, span: FaceExtent): FaceExtent {
-  const inset = (node: NodeId) => {
-    const others = Object.values(project.walls).filter((w) => w !== wall && (w.a === node || w.b === node));
-    return others.length < 2 ? null : Math.max(...others.map((w) => w.thickness)) / 2;
-  };
-  const atA = inset(wall.a);
-  const atB = inset(wall.b);
-  return {
-    start: atA === null ? span.start : Math.max(span.start, atA),
-    end: atB === null ? span.end : Math.min(span.end, wallLength(project, wall) - atB),
-  };
+  const problem: PlacementProblem | null =
+    max < min ? { kind: "no-room" } : rect.elevation + rect.height > wall.height ? { kind: "taller-than-wall" } : overlap(project, preset, wall.id, rect);
+  return { what, wallId: wall.id, side, rect, problem };
 }
 
 function overlap(project: Project, preset: Preset, wallId: WallId, rect: WallRect): PlacementProblem | null {
@@ -88,18 +71,27 @@ function overlap(project: Project, preset: Preset, wallId: WallId, rect: WallRec
   return other === undefined ? null : { kind: "overlaps-opening", openingId: other.id };
 }
 
-export function placeCommand(project: Project, placed: Placement): Command | null {
-  if (placed.problem !== null) return null;
+export function placedItem(project: Project, placed: Placement): Opening | Extract<Zone, { kind: "wall" }> {
   const { wallId, side, rect } = placed;
-  const [openingId] = freshIds<OpeningId>(project.openings, "o", 1);
+  const [id] = freshIds<OpeningId>(project.openings, "o", 1);
   switch (placed.what) {
     case "door":
-      return { type: "addOpening", opening: { id: openingId, wallId, kind: "door", rect: { offset: rect.offset, width: rect.width, height: rect.height } } };
+      return {
+        id,
+        wallId,
+        kind: "door",
+        rect: { offset: rect.offset, width: rect.width, height: rect.height },
+        swing: { side: insideSides(project)[wallId], hinge: "start" },
+      };
     case "window":
-      return { type: "addOpening", opening: { id: openingId, wallId, kind: "window", rect } };
-    case "zone": {
-      const [id] = freshIds<ZoneId>(project.zones, "z", 1);
-      return { type: "addZone", zone: { kind: "wall", id, wallId, side, rect } };
-    }
+      return { id, wallId, kind: "window", rect };
+    case "zone":
+      return { kind: "wall", id: freshIds<ZoneId>(project.zones, "z", 1)[0], wallId, side, rect };
   }
+}
+
+export function placeCommand(project: Project, placed: Placement): Command | null {
+  if (placed.problem !== null) return null;
+  const item = placedItem(project, placed);
+  return item.kind === "wall" ? { type: "addZone", zone: item } : { type: "addOpening", opening: item };
 }

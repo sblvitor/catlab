@@ -43,6 +43,8 @@ describe("placement", () => {
   it("uses a typed width in millimetres", () => {
     expect(place("door", 2000, 0, "900").rect).toMatchObject({ offset: 1550, width: 900 });
     expect(place("door", 2000, 0, "0").rect.width).toBe(800);
+    expect(place("door", 2000, 0, "900,4").rect.width).toBe(900);
+    expect(place("door", 2000, 0, "900.5").rect.width).toBe(901);
   });
 
   it("keeps openings clear of the mitred corners at both ends", () => {
@@ -75,6 +77,17 @@ describe("placement", () => {
     expect(place("window", 2000, 0, "99999999999999999").problem).toEqual({ kind: "no-room" });
   });
 
+  it("refuses a door or window taller than the wall, but not a zone", () => {
+    const lowered = (height: number) => apply(sampleProject, { type: "resizeWall", wallId: wallId("w1"), thickness: mm(150), height: mm(height) });
+    const on = (height: number, what: Placeable) => placement(lowered(height), what, at(2000, 0), "").problem;
+    expect(on(2100, "door")).toBeNull();
+    expect(on(2099, "door")).toEqual({ kind: "taller-than-wall" });
+    expect(on(2200, "window")).toBeNull();
+    expect(on(2199, "window")).toEqual({ kind: "taller-than-wall" });
+    expect(on(1000, "zone")).toBeNull();
+    expect(placeCommand(lowered(2099), placement(lowered(2099), "door", at(2000, 0), ""))).toBeNull();
+  });
+
   it("refuses an opening over another opening on the same wall", () => {
     expect(place("window", 1000, 0).problem).toEqual({ kind: "overlaps-opening", openingId: openingId("door") });
     expect(place("door", 1500, 0).problem).toEqual({ kind: "overlaps-opening", openingId: openingId("door") });
@@ -103,9 +116,17 @@ describe("placeCommand", () => {
     const command = placeCommand(sampleProject, place("door", 2000, 0));
     expect(command).toEqual({
       type: "addOpening",
-      opening: { id: "o1", wallId: "w1", kind: "door", rect: { offset: 1600, width: 800, height: 2100 } },
+      opening: { id: "o1", wallId: "w1", kind: "door", rect: { offset: 1600, width: 800, height: 2100 }, swing: { side: "left", hinge: "start" } },
     });
     expect(Object.keys(apply(sampleProject, command!).openings)).toContain("o1");
+  });
+
+  it("opens a new door into the room whichever face the cursor is on", () => {
+    const fromOutside = placeCommand(sampleProject, place("door", 2000, -60));
+    expect(fromOutside).toMatchObject({ opening: { swing: { side: "left", hinge: "start" } } });
+    const clockwise = { ...sampleProject, nodes: { ...sampleProject.nodes, n2: { id: nodeId("n2"), at: vec2(0, 3000) }, n4: { id: nodeId("n4"), at: vec2(4000, 0) } } };
+    const hit = wallAt(clockwise, { x: -20, y: 2000 }, 100)!;
+    expect(placeCommand(clockwise, placement(clockwise, "door", hit, ""))).toMatchObject({ opening: { wallId: "w1", swing: { side: "right" } } });
   });
 
   it("adds a window with its sill", () => {

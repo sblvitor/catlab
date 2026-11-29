@@ -45,4 +45,3 @@ Preconditions:
 - Typed digits and Escape need plan focus. Clicking a tool toggle or the plan gives it; an `orbit` or `drag` in 3D takes it away. Pick the tool after orbiting, not before.
 - Overlap is checked only between doors and windows on the same wall. Zones may overlap anything, and a door or window may cover a piece (the piece then gets a warning).
 - A door always swings into the room, hinged at its start offset. Sizes and offsets are edited in the properties panel and items are deleted with Delete (see `ui-shell.md`); the swing side cannot be changed.
-- The Vite DevTools badge covers part of the status line in screenshots. Read `plan.status` instead.

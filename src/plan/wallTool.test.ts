@@ -70,6 +70,11 @@ describe("wall tool", () => {
     expect(tool).toMatchObject({ mode: "drawing", start: { at: vec2(6007, 3000) }, typed: "" });
   });
 
+  it("rounds a typed decimal length, with a comma or a point, to whole millimetres", () => {
+    expect(segments(drive(empty, click(0, 0), type("2500,6"), enter(4000, 0)).project)).toEqual([[0, 0, 2501, 0]]);
+    expect(segments(drive(empty, click(0, 0), type("2500.4"), enter(0, 4000)).project)).toEqual([[0, 0, 0, 2500]]);
+  });
+
   it("ignores Enter with an empty or zero buffer, or with the cursor on the start", () => {
     for (const actions of [[enter(1000, 0)], [type("0"), enter(1000, 0)], [type("500"), enter(6000, 0)]]) {
       const { commands, tool } = drive(empty, click(6000, 0), ...actions);
