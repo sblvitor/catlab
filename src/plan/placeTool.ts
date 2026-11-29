@@ -4,6 +4,7 @@ import { freshIds, type OpeningId, type WallId, type ZoneId } from "../model/ids
 import { lookup, type Opening, type Project, type Wall, type WallRect, type WallSide, type Zone } from "../model/project";
 import { insideSides } from "../model/room";
 import { mm, type Mm } from "../model/units";
+import { typedMm } from "./typedLength";
 import type { Point } from "./view";
 import type { WallTool } from "./wallTool";
 
@@ -53,8 +54,7 @@ export function placement(project: Project, what: Placeable, hit: WallHit, typed
   const wall = lookup(project.walls, hit.wallId);
   const preset = presets[what];
   const side: WallSide = hit.towardLeft >= 0 ? "left" : "right";
-  const typedWidth = Number(typed);
-  const width = Number.isInteger(typedWidth) && typedWidth > 0 ? mm(typedWidth) : preset.width;
+  const width = typedMm(typed) ?? preset.width;
   const span = usableSpan(project, wall, preset.cutsThrough ? "through" : side);
   const min = Math.ceil(span.start);
   const max = Math.floor(span.end - width);

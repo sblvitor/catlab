@@ -43,6 +43,8 @@ describe("placement", () => {
   it("uses a typed width in millimetres", () => {
     expect(place("door", 2000, 0, "900").rect).toMatchObject({ offset: 1550, width: 900 });
     expect(place("door", 2000, 0, "0").rect.width).toBe(800);
+    expect(place("door", 2000, 0, "900,4").rect.width).toBe(900);
+    expect(place("door", 2000, 0, "900.5").rect.width).toBe(901);
   });
 
   it("keeps openings clear of the mitred corners at both ends", () => {

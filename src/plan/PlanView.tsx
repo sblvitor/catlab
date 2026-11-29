@@ -8,6 +8,7 @@ import { alongWall, dimension, openingSymbol, wallFootprint, zoneStrip, type Dim
 import type { Selection } from "../shell/selection";
 import { placeCommand, placedItem, placement, presets, wallAt, wallIdle, type Placeable, type Placement, type PlacementProblem, type PlanTool } from "./placeTool";
 import { snapPoint, type Snap } from "./snap";
+import { typeKey } from "./typedLength";
 import { fitView, panBy, toPlan, viewBox, zoomAt, type PlanView as View, type Point, type Size } from "./view";
 import { liveTool, typedEnd, wallToolStep, type WallTool, type WallToolEvent } from "./wallTool";
 
@@ -149,15 +150,15 @@ export function PlanView({ project, execute, tool: storedTool, onToolChange: set
   const placed = cursor !== null && view !== null ? placeAt(cursor, view.scale) : null;
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
-    const digit = /^[0-9]$/.test(event.key);
     if (tool.kind === "place") {
+      const typed = typeKey(tool.typed, event.key);
       if (event.key === "Escape") setTool(wallIdle);
-      else if (digit && (tool.typed !== "" || event.key !== "0")) setTool({ ...tool, typed: tool.typed + event.key });
+      else if (typed !== null) setTool({ ...tool, typed });
       else if (event.key === "Backspace") setTool({ ...tool, typed: tool.typed.slice(0, -1) });
       else return;
     } else if (event.key === "Escape") send(tool.wall, { type: "cancel" });
     else if (tool.wall.mode === "idle") return;
-    else if (digit) send(tool.wall, { type: "typeLength", text: tool.wall.typed + event.key });
+    else if (typeKey(tool.wall.typed, event.key) !== null) send(tool.wall, { type: "typeLength", text: tool.wall.typed + event.key });
     else if (event.key === "Backspace") send(tool.wall, { type: "typeLength", text: tool.wall.typed.slice(0, -1) });
     else if (event.key === "Enter" && snap !== null) send(tool.wall, { type: "commitLength", toward: snap.at });
     else return;
