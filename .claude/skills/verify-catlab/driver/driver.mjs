@@ -106,9 +106,10 @@ const inspect = () =>
       return f.querySelector('[role="radio"][aria-checked="true"]')?.textContent ?? null;
     };
     return {
-      ready: pieces.length > 0 && svg?.hasAttribute("viewBox") === true,
+      ready: svg?.hasAttribute("viewBox") === true && walls3d === plan.walls.length,
       title: document.title,
       cursor: canvas.closest(".relative")?.className.match(/cursor-[\w-]+/)?.[0] ?? null,
+      zoom3d: +s.camera.zoom.toFixed(3),
       camera: s.camera.matrixWorld.elements.concat(s.camera.zoom).map((n) => +n.toFixed(5)).join(","),
       warnings: list ? [...list.querySelectorAll("li")].map((li) => li.textContent) : [],
       walls3d,
@@ -124,12 +125,19 @@ const inspect = () =>
         ? {
             title: properties.querySelector("h2")?.textContent ?? null,
             fields: [...properties.querySelectorAll('[data-slot="field"]')].map((f) => ({ label: f.querySelector("label")?.textContent, value: fieldValue(f) })),
+            focused: document.activeElement?.closest('[data-slot="field"]')?.querySelector("label")?.textContent ?? null,
           }
         : null,
       toolbar: [...document.querySelectorAll('[aria-label="Barra de ferramentas"] [data-slot="toolbar-button"]')].map((b) => ({
         label: b.textContent,
         disabled: b.hasAttribute("data-disabled"),
       })),
+      alert: (() => {
+        const dialog = document.querySelector('[role="alertdialog"]');
+        if (!dialog) return null;
+        const text = (slot) => dialog.querySelector(`[data-slot="${slot}"]`)?.textContent ?? null;
+        return { title: text("alert-dialog-title"), description: text("alert-dialog-description"), buttons: [...dialog.querySelectorAll("button")].map((b) => b.textContent) };
+      })(),
       palette: document.querySelector('[role="dialog"]') ? [...document.querySelectorAll('[role="dialog"] [role="option"]')].map((o) => o.textContent) : null,
       toasts: [...document.querySelectorAll('[data-slot="toast"]')].map((t) => t.textContent),
       pieces,
@@ -327,7 +335,6 @@ switch (command) {
     break;
   }
   case "palette": {
-    // In `vite` dev, Vite DevTools takes Ctrl+K for its own palette before the app sees it, so the default is the button.
     const query = args.filter((a) => a !== "--key").join(" ");
     const before = await settled();
     if (args.includes("--key")) await page.keyboard.press("Control+k");

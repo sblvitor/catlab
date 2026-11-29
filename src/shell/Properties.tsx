@@ -5,6 +5,7 @@ import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } fro
 import { useState } from "react";
 import type { Command } from "../model/commands";
 import { mm, type Mm } from "../model/units";
+import { matchesKeys } from "./actions";
 import type { BoundField, Inspection } from "./properties";
 
 type Props = { inspection: Inspection | null; execute: (command: Command) => void; onDelete: () => void };
@@ -70,7 +71,14 @@ function MmField({ label, value, min, max, onCommit }: { label: string; value: M
       >
         <NumberInputGroup>
           <NumberInputDecrement aria-label={`Diminuir ${label.toLowerCase()}`} />
-          <NumberInputControl />
+          <NumberInputControl
+            data-property-field
+            onKeyDown={(event) => {
+              if (draft === value || !matchesKeys("mod+z", event)) return;
+              event.preventDefault();
+              setDraft(value);
+            }}
+          />
           <NumberInputIncrement aria-label={`Aumentar ${label.toLowerCase()}`} />
         </NumberInputGroup>
       </NumberInput>
