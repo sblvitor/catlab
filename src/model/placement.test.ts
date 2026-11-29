@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { nichoId, starterCatalog } from "./catalog";
+import { apply } from "./commands";
 import { byId, nodeId, openingId, pieceId, wallId, zoneId } from "./ids";
 import { checkPlacement } from "./placement";
 import { lookup, type Piece, type Project, type WallSide } from "./project";
@@ -82,6 +83,21 @@ describe("checkPlacement", () => {
     expect(at("right", 2475)).toEqual([]);
     expect(at("right", 2476)).toEqual([{ kind: "outside-wall" }]);
     expect(at("right", -75)).toEqual([]);
+  });
+
+  it("flags a piece that reaches into a wall crossing in T", () => {
+    const tee = apply(sampleProject, {
+      type: "addWall",
+      wallId: wallId("w5"),
+      from: { node: nodeId("n2") },
+      to: { at: vec2(4000, -1000), nodeId: nodeId("n5") },
+      thickness: mm(150),
+      height: mm(2600),
+    });
+    const onW1 = (offset: number): Piece => ({ ...piece(offset, 1000, "right"), mount: { ...piece(offset, 1000, "right").mount, wallId: wallId("w1") } });
+    const at = (offset: number) => checkPlacement(tee, starterCatalog, onW1(offset));
+    expect(at(3525)).toEqual([]);
+    expect(at(3526)).toEqual([{ kind: "outside-wall" }]);
   });
 
   it("throws on an unknown wall", () => {

@@ -28,6 +28,18 @@ describe("addPieceCommand", () => {
     expect(mountOf(addPieceCommand(clockwise, starterCatalog, nichoId, wallId("w1"), p))?.side).toBe("right");
   });
 
+  it("centres the piece on the part of the face clear of a wall crossing in T", () => {
+    const tee = apply(sampleProject, {
+      type: "addWall",
+      wallId: wallId("w5"),
+      from: { node: nodeId("n2") },
+      to: { at: vec2(4000, 1000), nodeId: nodeId("n5") },
+      thickness: mm(150),
+      height: mm(2600),
+    });
+    expect(mountOf(addPieceCommand(tee, starterCatalog, prateleiraId, wallId("w1"), p))?.offset).toBe((75 + 3925 - 600) / 2);
+  });
+
   it("clamps a piece that does not fit into the wall", () => {
     const short: Project = {
       version: 1,
