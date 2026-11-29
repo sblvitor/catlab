@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { apply } from "../model/commands";
-import { openingId, wallId } from "../model/ids";
+import { nodeId, openingId, wallId } from "../model/ids";
 import { sampleProject } from "../model/sample";
-import { mm } from "../model/units";
+import { mm, vec2 } from "../model/units";
 import { placeCommand, placement, wallAt, type Placeable } from "./placeTool";
 
 const at = (x: number, y: number) => {
@@ -51,8 +51,28 @@ describe("placement", () => {
     expect(place("window", 3900, -60).rect.offset).toBe(3925 - 1200);
   });
 
+  it("keeps items out of a wall that crosses at a corner with three walls", () => {
+    const tee = apply(sampleProject, {
+      type: "addWall",
+      wallId: wallId("w5"),
+      from: { node: nodeId("n2") },
+      to: { at: vec2(4000, -1000), nodeId: nodeId("n5") },
+      thickness: mm(150),
+      height: mm(2600),
+    });
+    const placeOnTee = (what: Placeable, x: number, y: number) => {
+      const hit = wallAt(tee, { x, y }, 100);
+      if (hit === null) throw new Error(`no wall near (${x}, ${y})`);
+      return placement(tee, what, hit, "");
+    };
+    expect(placeOnTee("door", 3900, 30).rect.offset).toBe(3925 - 800);
+    expect(placeOnTee("zone", 3900, 30).rect.offset).toBe(3925 - 600);
+    expect(placeOnTee("zone", 3900, -100).rect.offset).toBe(3925 - 600);
+  });
+
   it("reports no room when the width exceeds the wall", () => {
     expect(place("window", 2000, 0, "5000").problem).toEqual({ kind: "no-room" });
+    expect(place("window", 2000, 0, "99999999999999999").problem).toEqual({ kind: "no-room" });
   });
 
   it("refuses an opening over another opening on the same wall", () => {

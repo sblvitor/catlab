@@ -24,7 +24,7 @@ Editor 3D de gatificação. O usuário desenha um cômodo (paredes, portas, jane
 - A planta tem uma ferramenta por vez: parede, porta, janela ou zona impedida. Trocar de ferramenta descarta a parede em andamento, e Esc volta para a parede.
 - Pôr porta, janela ou zona é uma função pura (`src/plan/placeTool.ts`) que emite o `addOpening` ou o `addZone` existente. Uma tabela guarda o rótulo e o tamanho padrão de cada item: porta de 800 × 2100, janela de 1200 × 1200 com peitoril de 1000, e zona de 600 de largura na altura toda da parede.
 - O cursor acerta a parede cuja face está a até 10 px dele. O item fica centrado no cursor, em passos de 10 mm, e preso dentro da parede.
-- Porta e janela atravessam a parede, então ficam dentro das duas faces e longe dos cantos em meia-esquadria. A zona fica dentro da face do lado em que o cursor está.
+- Porta e janela atravessam a parede, então ficam dentro das duas faces e longe dos cantos em meia-esquadria. A zona fica dentro da face do lado em que o cursor está. Num nó com três ou mais paredes, o item recua meia espessura da parede mais grossa que chega ali, para não entrar na parede que cruza em T.
 - A largura digitada, em milímetros inteiros, substitui a padrão até o próximo clique.
 - Não cabe item mais largo que a parede, nem porta ou janela sobre outra porta ou janela da mesma parede. A prévia fica vermelha e o clique não faz nada. Zonas podem sobrepor qualquer coisa.
 - A planta desenha as aberturas no estilo CAD: a parede aparece cortada no vão, a porta tem folha e arco abrindo para o centro do cômodo, e a janela tem as duas faces e a linha do vidro. A zona de parede é uma faixa vermelha do lado dela, e a zona de piso é um polígono vermelho translúcido.
@@ -61,6 +61,7 @@ Primeiro marco de produto: desenhar um retângulo de 4 × 3 m com snap, ver as c
 - Nada se apaga pela interface, só desfazendo.
 - Ainda não dá para desenhar zonas de piso.
 - Os botões de ferramenta são botões nativos até a toolbar do ui-sdk na etapa 6.
+- A ferramenta não confere se a porta ou a janela cabe na altura da parede. Hoje toda parede tem 2600, então isso só importa quando der para abrir projetos na etapa 6.
 - Refazer depois de um desfazer no meio de uma sequência retoma o desenho a partir do canto restaurado.
 - O comprimento digitado aceita só milímetros inteiros.
 - O lado da cota usa o centro dos cantos do cômodo, então pode cair do lado de dentro em cômodos côncavos, como um L.

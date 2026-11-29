@@ -1,6 +1,6 @@
 import type { Command } from "../model/commands";
 import { openingRect, rectsOverlap, wallDirection, wallEnds, wallFaceExtents, wallLength, type FaceExtent } from "../model/geometry";
-import { freshIds, type OpeningId, type WallId, type ZoneId } from "../model/ids";
+import { freshIds, type NodeId, type OpeningId, type WallId, type ZoneId } from "../model/ids";
 import { lookup, type Project, type Wall, type WallRect, type WallSide } from "../model/project";
 import { mm, type Mm } from "../model/units";
 import type { Point } from "./view";
@@ -51,16 +51,33 @@ export function placement(project: Project, what: Placeable, hit: WallHit, typed
   const preset = presets[what];
   const side: WallSide = hit.towardLeft >= 0 ? "left" : "right";
   const typedWidth = Number(typed);
-  const width = Number.isSafeInteger(typedWidth) && typedWidth > 0 ? mm(typedWidth) : preset.width;
+  const width = Number.isInteger(typedWidth) && typedWidth > 0 ? mm(typedWidth) : preset.width;
   const faces = wallFaceExtents(project, wall);
-  const span: FaceExtent = preset.cutsThrough
-    ? { start: Math.max(faces.left.start, faces.right.start), end: Math.min(faces.left.end, faces.right.end) }
-    : faces[side];
+  const span = clearOfJunctions(
+    project,
+    wall,
+    preset.cutsThrough
+      ? { start: Math.max(faces.left.start, faces.right.start), end: Math.min(faces.left.end, faces.right.end) }
+      : faces[side],
+  );
   const min = Math.ceil(span.start);
   const max = Math.floor(span.end - width);
   const offset = mm(Math.max(min, Math.min(Math.round((hit.along - width / 2) / 10) * 10, max)));
   const rect: WallRect = { offset, width, ...preset.vertical(wall) };
   return { what, wallId: wall.id, side, rect, problem: max < min ? { kind: "no-room" } : overlap(project, preset, wall.id, rect) };
+}
+
+function clearOfJunctions(project: Pick<Project, "nodes" | "walls">, wall: Wall, span: FaceExtent): FaceExtent {
+  const inset = (node: NodeId) => {
+    const others = Object.values(project.walls).filter((w) => w !== wall && (w.a === node || w.b === node));
+    return others.length < 2 ? null : Math.max(...others.map((w) => w.thickness)) / 2;
+  };
+  const atA = inset(wall.a);
+  const atB = inset(wall.b);
+  return {
+    start: atA === null ? span.start : Math.max(span.start, atA),
+    end: atB === null ? span.end : Math.min(span.end, wallLength(project, wall) - atB),
+  };
 }
 
 function overlap(project: Project, preset: Preset, wallId: WallId, rect: WallRect): PlacementProblem | null {

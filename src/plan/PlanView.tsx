@@ -143,7 +143,7 @@ export function PlanView({ project, execute }: { project: Project; execute: (com
     const digit = /^[0-9]$/.test(event.key);
     if (tool.kind === "place") {
       if (event.key === "Escape") setTool(wallIdle);
-      else if (digit) setTool({ ...tool, typed: tool.typed + event.key });
+      else if (digit && (tool.typed !== "" || event.key !== "0")) setTool({ ...tool, typed: tool.typed + event.key });
       else if (event.key === "Backspace") setTool({ ...tool, typed: tool.typed.slice(0, -1) });
       else return;
     } else if (event.key === "Escape") send(tool.wall, { type: "cancel" });
@@ -191,6 +191,7 @@ export function PlanView({ project, execute }: { project: Project; execute: (com
           onPointerMove={onPointerMove}
           onPointerUp={endPan}
           onPointerCancel={endPan}
+          onPointerLeave={() => tool.kind === "place" && setCursor(null)}
           onContextMenu={(event) => event.preventDefault()}
         >
           {view !== null && size !== null && (

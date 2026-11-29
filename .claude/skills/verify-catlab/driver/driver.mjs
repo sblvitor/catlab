@@ -213,7 +213,6 @@ switch (command) {
     break;
   }
   case "plan-tool": {
-    // plan-tool <Label>: clicks the plan toolbar button with that accessible name, e.g. plan-tool Porta, plan-tool Zona impedida
     const label = args.join(" ");
     const before = await settled();
     await page.getByRole("button", { name: label, exact: true }).click();
