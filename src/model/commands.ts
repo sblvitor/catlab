@@ -11,6 +11,9 @@ export type Command =
   | { type: "addZone"; zone: Zone }
   | { type: "placePiece"; piece: Piece }
   | { type: "movePiece"; pieceId: PieceId; mount: Piece["mount"] }
+  | { type: "resizeWall"; wallId: WallId; thickness: Mm; height: Mm }
+  | { type: "updateOpening"; opening: Opening }
+  | { type: "updateZone"; zone: Zone }
   | { type: "deleteWall"; wallId: WallId }
   | { type: "deleteOpening"; openingId: OpeningId }
   | { type: "deleteZone"; zoneId: ZoneId }
@@ -66,6 +69,26 @@ export function apply(project: Project, command: Command): Project {
       }
       return { ...project, pieces: { ...project.pieces, [pieceId]: { ...piece, mount } } };
     }
+    case "resizeWall": {
+      const { wallId, thickness, height } = command;
+      const wall = lookup(project.walls, wallId);
+      if (wall.thickness === thickness && wall.height === height) return project;
+      return { ...project, walls: { ...project.walls, [wallId]: { ...wall, thickness, height } } };
+    }
+    case "updateOpening": {
+      const { opening } = command;
+      const stored = lookup(project.openings, opening.id);
+      if (stored.wallId !== opening.wallId) throw new Error(`Opening ${opening.id} cannot move to wall ${opening.wallId}`);
+      if (stored.kind === opening.kind && sameFields(stored.rect, opening.rect)) return project;
+      return { ...project, openings: { ...project.openings, [opening.id]: opening } };
+    }
+    case "updateZone": {
+      const { zone } = command;
+      const stored = lookup(project.zones, zone.id);
+      if (zoneWall(stored) !== zoneWall(zone)) throw new Error(`Zone ${zone.id} cannot move to another wall`);
+      if (sameZone(stored, zone)) return project;
+      return { ...project, zones: { ...project.zones, [zone.id]: zone } };
+    }
     case "deleteWall": {
       const { wallId } = command;
       const walls = remove(project.walls, wallId);
@@ -90,6 +113,23 @@ export function apply(project: Project, command: Command): Project {
 
 function samePoint(a: Vec2, b: Vec2): boolean {
   return a.x === b.x && a.y === b.y;
+}
+
+function sameFields<T extends object>(a: T, b: T): boolean {
+  const keys = Object.keys(a) as (keyof T)[];
+  return keys.length === Object.keys(b).length && keys.every((key) => a[key] === b[key]);
+}
+
+function zoneWall(zone: Zone): WallId | null {
+  return zone.kind === "wall" ? zone.wallId : null;
+}
+
+function sameZone(a: Zone, b: Zone): boolean {
+  if (a.kind === "wall" && b.kind === "wall") return a.side === b.side && sameFields(a.rect, b.rect);
+  if (a.kind === "floor" && b.kind === "floor") {
+    return a.polygon.length === b.polygon.length && a.polygon.every((p, i) => samePoint(p, b.polygon[i]));
+  }
+  return false;
 }
 
 function insert<K extends string, T extends { id: K }>(record: Record<K, T>, item: T): Record<K, T> {

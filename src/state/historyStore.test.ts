@@ -53,6 +53,17 @@ describe("history store", () => {
     expect(listener).toHaveBeenCalledTimes(3);
   });
 
+  it("loads a project as a fresh history that undo cannot leave", () => {
+    const { store, listener } = setup();
+    store.execute(move(-500));
+    const opened = { ...sampleProject, pieces: {} };
+    store.load(opened);
+    expect(store.getSnapshot()).toEqual({ past: [], present: opened, future: [] });
+    store.undo();
+    expect(store.getSnapshot().present).toBe(opened);
+    expect(listener).toHaveBeenCalledTimes(2);
+  });
+
   it("stops notifying after unsubscribe", () => {
     const { store, listener, unsubscribe } = setup();
     unsubscribe();
