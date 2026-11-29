@@ -2,10 +2,12 @@ import type { NodeId } from "../model/ids";
 import type { Node, Project } from "../model/project";
 import { mm, type Mm, type Vec2 } from "../model/units";
 
+export type Point = { x: number; y: number };
+
 export type Snap = { kind: "node"; at: Vec2; node: NodeId } | { kind: "grid"; at: Vec2; axis: "horizontal" | "vertical" | null };
 
 export type SnapInput = {
-  cursor: { x: number; y: number };
+  cursor: Point;
   nodes: Project["nodes"];
   anchor: Vec2 | null;
   tolerance: number;

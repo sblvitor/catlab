@@ -16,7 +16,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { starterCatalog } from "./model/catalog";
 import { serializeProject } from "./model/projectFile";
 import { sampleProject } from "./model/sample";
-import { wallIdle, type PlanTool } from "./plan/placeTool";
 import { PlanView } from "./plan/PlanView";
 import { actionForKey, createActions, toolValue, type Action, type ActionContext, type KeyScope } from "./shell/actions";
 import { openOutcome } from "./shell/openProject";
@@ -28,6 +27,7 @@ import { liveSelection, type Selection } from "./shell/selection";
 import { projectTree } from "./shell/tree";
 import { createHistoryStore } from "./state/historyStore";
 import { useHistory } from "./state/useHistory";
+import { selectTool, toolClick, toolHint, toolKey, toolPreview, type Pointer, type Tool } from "./tools/tool";
 import { Viewer } from "./view3d/Viewer";
 
 const catalog = starterCatalog;
@@ -41,11 +41,13 @@ function App() {
   const { project, canUndo, canRedo } = useHistory(store);
   const [saved, setSaved] = useState(sampleProject);
   const [docKey, setDocKey] = useState(0);
-  const [tool, setTool] = useState<PlanTool>(wallIdle);
+  const [tool, setTool] = useState<Tool>(selectTool);
+  const [pointer, setPointer] = useState<Pointer | null>(null);
   const [storedSelection, select] = useState<Selection>(null);
   const selection = liveSelection(project, storedSelection);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [fitRequest, setFitRequest] = useState(0);
+  const [planShown, setPlanShown] = useState(false);
   const [files] = useState(createFileInputController);
   const [confirmDiscard] = useState(() => createConfirm<{ name: string }>());
 
@@ -59,7 +61,7 @@ function App() {
     store.load(outcome.project);
     setSaved(outcome.project);
     select(null);
-    setTool(wallIdle);
+    setTool(selectTool);
     setDocKey((n) => n + 1);
   };
 
@@ -82,8 +84,17 @@ function App() {
     open: () => files.open(),
     openPalette: () => setPaletteOpen(true),
     fitView: () => setFitRequest((n) => n + 1),
+    planShown,
+    togglePlan: () => setPlanShown((shown) => !shown),
   };
-  useActionShortcuts(ctx);
+  useShortcuts(ctx, pointer);
+
+  const preview = toolPreview(project, tool, pointer);
+  const toolClickAt = (at: Pointer) => {
+    const step = toolClick(project, tool, at);
+    setTool(step.tool);
+    if (step.command !== null) store.execute(step.command);
+  };
 
   const items = useMemo(() => projectTree(project, catalog), [project]);
   const run = (action: Action) => action.disabled(ctx) === null && action.run(ctx);
@@ -92,7 +103,7 @@ function App() {
     <div className="flex h-svh flex-col bg-white text-neutral-900">
       <Toolbar aria-label="Barra de ferramentas" className="shrink-0 border-b border-neutral-300 px-2 py-1">
         <ToggleGroup
-          aria-label="Ferramentas da planta"
+          aria-label="Ferramentas"
           value={[toolValue(tool)]}
           deselectable={false}
           onValueChange={([id]) => id !== undefined && run(byId(id))}
@@ -103,6 +114,10 @@ function App() {
             </Toggle>
           ))}
         </ToggleGroup>
+        <ToolbarSeparator />
+        <Toggle pressed={planShown} onPressedChange={() => run(byId("plan"))}>
+          {byId("plan").label}
+        </Toggle>
         {toolbarActions.map((group) => [
           <ToolbarSeparator key={`${group[0].id}-separator`} />,
           ...group.map((action) => {
@@ -129,21 +144,34 @@ function App() {
         </ResizablePanel>
         <ResizableHandle aria-label="Redimensionar barra lateral" />
         <ResizablePanel minSize={20} className="p-0">
-          <PlanView key={docKey} project={project} execute={store.execute} tool={tool} onToolChange={setTool} selection={selection} />
-        </ResizablePanel>
-        <ResizableHandle aria-label="Redimensionar planta" />
-        <ResizablePanel minSize={20} className="p-0">
-          <Viewer
-            key={docKey}
-            project={project}
-            catalog={catalog}
-            execute={store.execute}
-            fitRequest={fitRequest}
-            selectedPiece={selection?.kind === "piece" ? selection.id : null}
-            onSelectPiece={(id) => select({ kind: "piece", id })}
-          />
+          <Resizable className="h-full rounded-none border-0">
+            {planShown && (
+              <ResizablePanel key="plan" id="plan" minSize={20} className="p-0">
+                <PlanView key={docKey} project={project} preview={preview} selection={selection} onPointer={setPointer} onClick={toolClickAt} />
+              </ResizablePanel>
+            )}
+            {planShown && <ResizableHandle key="plan-handle" aria-label="Redimensionar planta" />}
+            <ResizablePanel key="view3d" id="view3d" minSize={20} className="p-0">
+              <Viewer
+                key={docKey}
+                project={project}
+                catalog={catalog}
+                execute={store.execute}
+                fitRequest={fitRequest}
+                selection={selection}
+                onSelect={select}
+                creating={tool.kind !== "select"}
+                preview={preview}
+                onPointer={setPointer}
+                onClick={toolClickAt}
+              />
+            </ResizablePanel>
+          </Resizable>
         </ResizablePanel>
       </Resizable>
+      <p aria-live="polite" className="shrink-0 border-t border-neutral-300 bg-white px-3 py-1.5 text-sm text-neutral-700">
+        {toolHint(project, tool, preview)}
+      </p>
       <FileInput
         accept=".json,application/json"
         controller={files}
@@ -182,18 +210,28 @@ function App() {
   );
 }
 
-function useActionShortcuts(ctx: ActionContext) {
-  const latest = useRef(ctx);
+function useShortcuts(ctx: ActionContext, pointer: Pointer | null) {
+  const latest = useRef({ ctx, pointer });
   useEffect(() => {
-    latest.current = ctx;
+    latest.current = { ctx, pointer };
   });
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return;
-      const action = actionForKey(actions, event, keyScope(event.target));
+      const { ctx, pointer } = latest.current;
+      const scope = keyScope(event.target);
+      const plain = !event.ctrlKey && !event.metaKey && !event.altKey;
+      const step = scope === "app" && plain ? toolKey(ctx.project, ctx.tool, event.key, pointer) : null;
+      if (step !== null) {
+        event.preventDefault();
+        ctx.setTool(step.tool);
+        if (step.command !== null) ctx.execute(step.command);
+        return;
+      }
+      const action = actionForKey(actions, event, scope);
       if (action === undefined) return;
       event.preventDefault();
-      if (action.disabled(latest.current) === null) action.run(latest.current);
+      if (action.disabled(ctx) === null) action.run(ctx);
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);

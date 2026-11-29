@@ -4,15 +4,10 @@ import { freshIds, type OpeningId, type WallId, type ZoneId } from "../model/ids
 import { lookup, type Opening, type Project, type Wall, type WallRect, type WallSide, type Zone } from "../model/project";
 import { insideSides } from "../model/room";
 import { mm, type Mm } from "../model/units";
+import type { Point } from "./snap";
 import { typedMm } from "./typedLength";
-import type { Point } from "./view";
-import type { WallTool } from "./wallTool";
 
 export type Placeable = "door" | "window" | "zone";
-
-export type PlanTool = { kind: "wall"; wall: WallTool } | { kind: "place"; what: Placeable; typed: string };
-
-export const wallIdle: PlanTool = { kind: "wall", wall: { mode: "idle" } };
 
 type Preset = {
   label: string;

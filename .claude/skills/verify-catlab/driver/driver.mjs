@@ -76,16 +76,23 @@ const inspect = () =>
       });
     });
     let walls3d = 0;
+    const scene = { walls: [], openings: [], zones: [], preview: null, snap: null, label: null };
     s.scene.traverse((o) => {
       if (o.isMesh && o.geometry?.type === "BufferGeometry" && o.material?.type === "MeshLambertMaterial") walls3d++;
+      const u = o.userData;
+      if (u.wall !== undefined && u.from) scene.walls.push({ id: u.wall, from: u.from, to: u.to, selected: u.selected });
+      else if (u.opening !== undefined) scene.openings.push({ id: u.opening, kind: u.kind, wall: u.wall, offset: u.offset, width: u.width, selected: u.selected });
+      else if (u.zone !== undefined) scene.zones.push({ id: u.zone, wall: u.wall, side: u.side, offset: u.offset, width: u.width, selected: u.selected });
+      else if (u.preview !== undefined) scene.preview = { what: u.preview, problem: u.problem };
+      else if (u.snap !== undefined) scene.snap = u.snap;
     });
+    scene.label = document.querySelector("[data-preview-label]")?.textContent ?? null;
     const list = document.querySelector('ul[aria-label="Avisos de posicionamento"]');
     const svg = document.querySelector('svg[aria-label="Planta"]');
     const pair = (text) => text.split(",").map(Number);
     const onWall = (el) => ({ wall: el.dataset.wall, offset: Number(el.dataset.offset), width: Number(el.dataset.width) });
     const preview = svg?.querySelector("[data-preview]");
     const plan = svg && {
-      tool: document.querySelector('[aria-label="Ferramentas da planta"] [aria-pressed="true"]')?.textContent ?? null,
       walls: [...svg.querySelectorAll("[data-wall-id]")].map((el) => ({ id: el.dataset.wallId, from: pair(el.dataset.from), to: pair(el.dataset.to) })),
       openings: [...svg.querySelectorAll("[data-opening-id]")].map((el) => ({
         id: el.dataset.openingId,
@@ -103,8 +110,6 @@ const inspect = () =>
         at: [Math.round(Number(el.getAttribute("x"))), Math.round(-Number(el.getAttribute("y")))],
       })),
       selected: [...svg.querySelectorAll("[data-selected]")].map((el) => el.dataset.wallId ?? el.dataset.openingId ?? el.dataset.zoneId),
-      status: svg.parentElement.querySelector("[aria-live]")?.textContent ?? null,
-      focused: document.activeElement === svg.parentElement,
     };
     const tree = document.querySelector('[aria-label="Projeto"]');
     const properties = document.querySelector('section[aria-label="Propriedades"]');
@@ -114,8 +119,10 @@ const inspect = () =>
       return f.querySelector('[role="radio"][aria-checked="true"]')?.textContent ?? null;
     };
     return {
-      ready: svg?.hasAttribute("viewBox") === true && walls3d === plan.walls.length,
+      ready: walls3d === scene.walls.length && (svg === null || (svg.hasAttribute("viewBox") && walls3d === plan.walls.length)),
       title: document.title,
+      tool: document.querySelector('[aria-label="Ferramentas"] [aria-pressed="true"]')?.textContent ?? null,
+      status: document.querySelector("[aria-live]")?.textContent ?? null,
       cursor: canvas.closest(".relative")?.className.match(/cursor-[\w-]+/)?.[0] ?? null,
       zoom3d: +s.camera.zoom.toFixed(3),
       // 3 decimals is ~0.1 px at the default zoom. Finer, and settled() waits seconds for the
@@ -123,6 +130,7 @@ const inspect = () =>
       camera: s.camera.matrixWorld.elements.concat(s.camera.zoom).map((n) => +n.toFixed(3)).join(","),
       warnings: list ? [...list.querySelectorAll("li")].map((li) => li.textContent) : [],
       walls3d,
+      scene,
       plan,
       tree: tree
         ? [...tree.querySelectorAll('[data-slot="tree-item"]')].map((el) => ({
@@ -207,7 +215,7 @@ const planScreen = async (x, y) => {
   if (!at.inside) throw new Error(`plan point (${x}, ${y}) is off-screen; zoom out first with plan-zoom --delta 300`);
   return { x: at.x, y: at.y };
 };
-const planOnly = (snap) => ({ walls3d: snap.walls3d, plan: snap.plan });
+const planOnly = (snap) => ({ tool: snap.tool, status: snap.status, walls3d: snap.walls3d, scene: snap.scene, plan: snap.plan });
 const shellOnly = ({ camera: _camera, pieces, ...snap }) => ({ ...snap, pieces: pieces.map(({ name, plan_mm, bottom_mm, warning, selected }) => ({ name, plan_mm, bottom_mm, warning, selected })) });
 const exactText = (text) => new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`);
 const parseInPage = (text) =>
@@ -261,7 +269,6 @@ switch (command) {
   case "key": {
     // key <combo>, e.g. Control+z, Control+Shift+z, Control+y, Escape
     const before = strip(await settled());
-    await mouseToCanvas();
     await page.keyboard.press(args[0]);
     result = { action: { command: "key", combo: args[0] }, before, after: strip(await settled()) };
     break;
@@ -277,6 +284,22 @@ switch (command) {
     result = { action: { command, plan_mm: { x, y }, screen }, before: planOnly(before), after: planOnly(await settled()) };
     break;
   }
+  case "move":
+  case "click": {
+    // move|click <x> <y> [--h <mm>]: moves the mouse over the 3D view to the plan point (x, y) at height h (default 0), and clicks there
+    const [x, y] = args.map(Number);
+    const h = Number(flag("h", 0));
+    const before = await settled();
+    const screen = await screenOf(x, y, h);
+    const box = await page.locator("canvas").boundingBox();
+    if (screen.x < box.x || screen.x > box.x + box.width || screen.y < box.y || screen.y > box.y + box.height)
+      throw new Error(`plan point (${x}, ${y}) at ${h} mm is off the 3D view; zoom out first with zoom --delta 300`);
+    await page.mouse.move(screen.x, screen.y, { steps: 4 });
+    if (command === "click") await page.mouse.click(screen.x, screen.y);
+    result = { action: { command, plan_mm: { x, y }, h, screen }, before: shellOnly(before), after: shellOnly(await settled()) };
+    break;
+  }
+  case "tool":
   case "plan-tool": {
     const label = args.join(" ");
     const before = await settled();
@@ -388,18 +411,21 @@ switch (command) {
     break;
   }
   case "orbit": {
-    // orbit --dx <px> --dy <px>: left-drag on empty floor area to rotate the camera
+    // orbit --dx <px> --dy <px> [--middle]: left-drag (middle-drag with a creation tool) near the canvas corner to rotate the camera
     const dx = Number(flag("dx", 200));
     const dy = Number(flag("dy", 0));
-    const before = strip(await settled());
+    const button = args.includes("--middle") ? "middle" : "left";
+    const first = await settled();
+    const before = strip(first);
     const box = await page.locator("canvas").boundingBox();
     const start = { x: box.x + box.width - 60, y: box.y + box.height - 60 };
     await page.mouse.move(start.x, start.y);
-    await page.mouse.down();
+    await page.mouse.down({ button });
     // Many small steps keep the last pointer delta tiny, so OrbitControls damping adds little inertia.
     await page.mouse.move(start.x + dx, start.y + dy, { steps: Math.max(12, Math.ceil(Math.hypot(dx, dy) / 2)) });
-    await page.mouse.up();
-    result = { action: { command: "orbit", dx, dy }, before, after: strip(await settled()) };
+    await page.mouse.up({ button });
+    const last = await settled();
+    result = { action: { command: "orbit", dx, dy, button }, rotated: first.camera !== last.camera, before, after: strip(last) };
     break;
   }
   case "zoom": {

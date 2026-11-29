@@ -1,6 +1,6 @@
 import type { Vec2 } from "../model/units";
+import type { Point } from "../tools/snap";
 
-export type Point = { x: number; y: number };
 export type Size = { width: number; height: number };
 export type PlanView = { center: Point; scale: number };
 
