@@ -3,6 +3,7 @@ import { starterCatalog } from "./model/catalog";
 import { sampleProject } from "./model/sample";
 import { createHistoryStore, type HistoryStore } from "./state/historyStore";
 import { useHistory } from "./state/useHistory";
+import { PlanView } from "./plan/PlanView";
 import { Viewer } from "./view3d/Viewer";
 
 function App() {
@@ -11,8 +12,13 @@ function App() {
   useUndoShortcuts(store);
 
   return (
-    <main className="h-svh w-full">
-      <Viewer project={project} catalog={starterCatalog} execute={store.execute} />
+    <main className="grid h-svh w-full grid-cols-2">
+      <section className="min-h-0 min-w-0 border-r border-neutral-300">
+        <PlanView project={project} execute={store.execute} />
+      </section>
+      <section className="min-h-0 min-w-0">
+        <Viewer project={project} catalog={starterCatalog} execute={store.execute} />
+      </section>
     </main>
   );
 }
