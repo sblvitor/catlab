@@ -1,6 +1,6 @@
 # Undo and redo
 
-Every committed piece move is one history step, and so is every wall drawn in the plan (see `draw-walls.md`). Ctrl+Z (Cmd+Z on macOS) undoes it, and Ctrl+Shift+Z or Ctrl+Y redoes it. Warnings follow the restored state. A cancelled drag (Escape) adds no step.
+Every committed change to the project is one history step: a piece move, a wall drawn in the plan (see `draw-walls.md`), a door, window or zone placed, a property value, a piece added from the palette, and a delete. A change that leaves the project as it was adds no step. Ctrl+Z (Cmd+Z on macOS) undoes it, and Ctrl+Shift+Z or Ctrl+Y redoes it. Warnings follow the restored state. A cancelled drag (Escape) adds no step.
 
 ## Sub-features
 

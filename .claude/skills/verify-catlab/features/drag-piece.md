@@ -31,7 +31,7 @@ Preconditions:
 
 ## Gotchas
 
-- In the default camera Prateleira is hidden behind the front wall (`grabbable: false`). Orbit sideways (`--dx -150`) to reach it, not downward.
+- In the default camera Prateleira is hidden behind the front wall (`grabbable: false`). Orbit sideways (`--dx -80`) to reach it, not downward.
 - With a straight-down camera, a press on a piece never starts a drag, because the press ray is parallel to the wall face, so the app can't place the grab point. The camera orbits instead, the piece stays put, and `drag` exits 3 with `started: false`. This is current app behavior, not a driver bug. `grabbable` flags it.
 - `drag` refuses a non-grabbable piece unless you pass `--force`. Use `--force` only to demonstrate a failure.
 - Snapping is 10 mm. Assert exact values only for moves that are multiples of 10 and well inside the face.

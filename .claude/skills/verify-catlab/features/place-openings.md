@@ -11,6 +11,7 @@ A group of toggles in the toolbar picks the plan tool: `Parede` (draw walls), `P
 - `place-zone` adds a wall zone (`plan.zones`, ids `z1`, …) on the cursor's side of the wall; pieces overlapping it are warned (`<Piece> sobrepõe uma zona impedida`) and turn orange.
 - `place-blocked-overlap` turns the preview red with `Sobrepõe a porta` or `Sobrepõe a janela` and ignores the click.
 - `place-blocked-no-room` turns the preview red with `Não cabe nesta parede` and ignores the click.
+- `place-blocked-too-tall` turns the preview red with `Mais alta que a parede`. Default heights (door 2100) fit the sample's 2600 mm walls, so it can't be reached by placing alone.
 - `place-undo` removes the last placed item with Ctrl+Z.
 - `place-escape` returns to the wall tool with Escape.
 

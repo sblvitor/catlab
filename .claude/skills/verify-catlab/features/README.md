@@ -40,6 +40,6 @@ Each feature file starts with an H1 title and one paragraph describing the user-
 - [Place doors, windows and blocked zones](./place-openings.md) covers the tool toggles, the placement preview, typed width, refused placements (overlap, no room), zones warning pieces, undo, and Escape back to the wall tool.
 - [3D room view](./room-view.md) covers the initial render, orbit, and zoom.
 - [Drag a piece on its wall](./drag-piece.md) covers moving along and up the face, 10 mm snapping, clamping to the face end and wall height, and Escape cancel.
-- [Placement warnings](./placement-warnings.md) covers the warnings list and orange pieces, appearing and clearing as pieces move.
-- [UI shell](./ui-shell.md) covers the toolbar, the project tree and selection, the properties panel, deleting, adding pieces from the command palette, and saving and opening project files.
+- [Placement warnings](./placement-warnings.md) covers the warnings list and orange pieces: appearing and clearing as pieces move, the warnings that need the properties panel or the palette, and the warnings about doors and windows themselves.
+- [UI shell](./ui-shell.md) covers the toolbar, the project tree and selection, the properties panel, deleting, adding pieces from the command palette, Enquadrar, and saving and opening project files, including the discard-changes confirmation.
 - [Undo and redo](./undo-redo.md) covers Ctrl+Z, Ctrl+Shift+Z, and Ctrl+Y over piece moves. Undo of walls is in `draw-walls.md`.

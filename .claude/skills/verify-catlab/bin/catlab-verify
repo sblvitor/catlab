@@ -32,6 +32,28 @@ run_dir() {
   echo "$d"
 }
 
+# start_chrome <gpu|swiftshader>: launches this run's headless Chrome, waits for CDP, writes state.json.
+# Called from cmd_up, whose locals (dir, cport, chrome, chrome_pid, ...) it reads and sets.
+start_chrome() {
+  local gl_flags
+  case $1 in
+    gpu) gl_flags=(--use-angle=gl-egl) ;;
+    swiftshader) gl_flags=(--use-angle=swiftshader --enable-unsafe-swiftshader) ;;
+    *) die "CATLAB_GL must be gpu or swiftshader, not $1" ;;
+  esac
+  # nice: when it does run on SwiftShader, the user's own work still wins the CPU.
+  setsid nice -n 10 "$chrome" --headless=new --remote-debugging-address=127.0.0.1 --remote-debugging-port="$cport" \
+    --user-data-dir="$dir/profile" --window-size=1280,800 "${gl_flags[@]}" \
+    --no-first-run --no-default-browser-check about:blank >"$dir/chrome.log" 2>&1 </dev/null &
+  chrome_pid=$!
+  for _ in $(seq 1 80); do curl -fsS "http://127.0.0.1:$cport/json/version" >/dev/null 2>&1 && break; sleep 0.25; done
+  cat >"$dir/state.json" <<EOF
+{"id":"$id","appUrl":"$url","vitePort":$vport,"vitePid":$vite_pid,"cdpPort":$cport,"chromePid":$chrome_pid,
+ "chrome":"$chrome","gl":"$1","evidenceDir":"$evidence","gitHead":"$(git -C "$REPO" rev-parse --short HEAD)",
+ "gitDirty":$( [[ -n $(git -C "$REPO" status --porcelain -- src index.html) ]] && echo true || echo false )}
+EOF
+}
+
 cmd_up() {
   [[ -d $REPO/node_modules ]] || (cd "$REPO" && pnpm install --frozen-lockfile)
   [[ -d $SKILL_DIR/driver/node_modules ]] || (cd "$SKILL_DIR/driver" && npm install --no-audit --no-fund --silent)
@@ -62,17 +84,23 @@ cmd_up() {
   done
   curl -fsS "$url" | grep -q '<title>catlab</title>' || die "vite did not serve catlab at $url (see $dir/vite.log)"
 
-  setsid "$chrome" --headless=new --remote-debugging-address=127.0.0.1 --remote-debugging-port="$cport" \
-    --user-data-dir="$dir/profile" --window-size=1280,800 --use-angle=swiftshader --enable-unsafe-swiftshader \
-    --no-first-run --no-default-browser-check about:blank >"$dir/chrome.log" 2>&1 </dev/null &
-  chrome_pid=$!
-  for _ in $(seq 1 80); do curl -fsS "http://127.0.0.1:$cport/json/version" >/dev/null 2>&1 && break; sleep 0.25; done
-
-  cat >"$dir/state.json" <<EOF
-{"id":"$id","appUrl":"$url","vitePort":$vport,"vitePid":$vite_pid,"cdpPort":$cport,"chromePid":$chrome_pid,
- "chrome":"$chrome","evidenceDir":"$evidence","gitHead":"$(git -C "$REPO" rev-parse --short HEAD)",
- "gitDirty":$( [[ -n $(git -C "$REPO" status --porcelain -- src index.html) ]] && echo true || echo false )}
-EOF
+  # WebGL backend: the machine's GPU when it has a render node, else SwiftShader. SwiftShader renders
+  # on the CPU and keeps ~6 cores busy at 60 fps for as long as the driver is attached; the GPU costs ~nothing.
+  local gl=${CATLAB_GL:-} auto=0
+  if [[ -z $gl ]]; then
+    auto=1 gl=swiftshader
+    for n in /dev/dri/renderD*; do [[ -r $n && -w $n ]] && { gl=gpu; break; }; done
+  fi
+  start_chrome "$gl"
+  # A render node is no promise that Chrome can use it: with no hardware WebGL, fall back once.
+  if ((auto)) && [[ $gl == gpu ]] && ! node "$SKILL_DIR/driver/driver.mjs" "$dir" ping 2>/dev/null | grep '"webgl": "ANGLE' | grep -vq SwiftShader; then
+    echo "catlab-verify: no hardware WebGL, falling back to SwiftShader (slow, CPU-heavy)" >&2
+    kill -TERM -- "-$chrome_pid" 2>/dev/null || true
+    sleep 0.5
+    rm -rf "$dir/profile"
+    gl=swiftshader cport=$(free_port)
+    start_chrome "$gl"
+  fi
   cp "$dir/state.json" "$evidence/run.json"
   node "$SKILL_DIR/driver/driver.mjs" "$dir" open >"$dir/open.json" || { cat "$dir/open.json" >&2; die "app did not reach a usable scene"; }
   trap - EXIT
@@ -101,6 +129,7 @@ cmd_doctor() {
   check "CDP answers on $cport" "curl -fsS http://127.0.0.1:$cport/json/version"
   echo "info build $(json "$s" gitHead) (dirty src at launch: $(json "$s" gitDirty)), now $(git -C "$REPO" rev-parse --short HEAD)"
   if ((ok)); then
+    echo "info webgl ($(json "$s" gl)): $(node "$SKILL_DIR/driver/driver.mjs" "$dir" ping | node -e 'let t="";process.stdin.on("data",d=>t+=d).on("end",()=>console.log(JSON.parse(t).webgl))')"
     node "$SKILL_DIR/driver/driver.mjs" "$dir" state | node -e '
       let t="";process.stdin.on("data",d=>t+=d).on("end",()=>{const s=JSON.parse(t);
       console.log(`ok   scene ready: ${s.pieces.map(p=>p.name+(p.grabbable?"":" (hidden)")).join(", ")}; ${s.warnings.length} warning(s)`)})' || { echo "FAIL scene not ready"; ok=0; }

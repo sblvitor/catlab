@@ -30,8 +30,10 @@ eval "$($V up)"        # prints `export CATLAB_RUN=<id>`; eval it so later comma
 
 - Installs repo deps if `node_modules` is missing, and the driver's own `playwright-core` (in `driver/node_modules`, gitignored).
 - Starts Vite on a free 127.0.0.1 port with `--strictPort --bypass-lock`. Vite 8 refuses a second dev server per project otherwise, and the user often has their own `pnpm dev` on :5173. Never drive that one.
-- Starts a headless Chromium (newest in `~/.cache/ms-playwright`, or `$CATLAB_CHROME`) with SwiftShader WebGL, its own profile, and a free CDP port.
+- Starts a headless Chromium (newest in `~/.cache/ms-playwright`, or `$CATLAB_CHROME`) with its own profile and a free CDP port, at `nice 10`. WebGL runs on the machine's GPU (`--use-angle=gl-egl`) when `/dev/dri/renderD*` is usable. If the GPU gives no hardware WebGL, `up` says so on stderr and relaunches on SwiftShader. `CATLAB_GL=gpu|swiftshader` forces either.
 - Loads the app and waits until it is usable: the plan has fitted its view, the R3F scene has a wall mesh for each plan wall, and the camera has stopped moving. drei `<Bounds>` animates the initial fit, and again when the first wall appears in an empty project or on Enquadrar (`f`).
+
+SwiftShader renders on the CPU. For as long as a command is attached it keeps about 6 cores busy, because the R3F canvas redraws every frame. On the GPU the same run costs under one core, so keep the default unless the GPU path fails. With either backend Chrome is idle between commands.
 
 It prints `ready: <url> (evidence: <dir>)` on stderr. If startup fails, it kills what it started and exits non-zero. Each run is fully isolated (own port, browser, profile, in-memory state), so parallel runs are safe.
 
@@ -45,11 +47,11 @@ Run first, and whenever anything looks off. It is read-only:
 $V doctor
 ```
 
-It checks that the Vite pid is alive, the port is owned by this run's Vite process group, the URL serves `<title>catlab</title>`, Chrome is alive, and CDP answers. It prints the git HEAD at launch vs now: Vite hot-reloads, but a changed HEAD means you should relaunch for a clean proof. It also lists the pieces with `(hidden)` when they can't be grabbed from the current camera, plus the warning count. Any `FAIL` exits 1: run `$V down` and `up` again rather than repairing in place.
+It checks that the Vite pid is alive, the port is owned by this run's Vite process group, the URL serves `<title>catlab</title>`, Chrome is alive, and CDP answers. It prints the WebGL renderer (`info webgl (gpu): ANGLE (Intel, Mesa …)`, or a `SwiftShader` string on the CPU fallback). It prints the git HEAD at launch vs now: Vite hot-reloads, but a changed HEAD means you should relaunch for a clean proof. It also lists the pieces with `(hidden)` when they can't be grabbed from the current camera, plus the warning count. Any `FAIL` exits 1: run `$V down` and `up` again rather than repairing in place.
 
 ## Drive
 
-Every command prints JSON and appends `{at, command, args, result}` to `<evidence>/actions.jsonl`.
+Every command prints JSON and appends `{at, command, args, result}` to `<evidence>/actions.jsonl`. A command takes about 0.8 s, `reset` about 2 s, and `orbit` about 4 s because it waits out the camera's damping. A locator that matches nothing, such as a mistyped tree label or button name, fails after 5 s.
 
 | Command | What the user does | Output |
 |---|---|---|
@@ -114,7 +116,7 @@ The shell fields come from the DOM:
 
 How it reads the scene: the driver imports the app's own pre-bundled `@react-three/fiber` module (the exact `?v=` URL the page loaded) and `/src/model/catalog.ts`, and reads `_roots.get(canvas).store`. This is read-only. Every mutation goes through real mouse and keyboard input. Never call `execute`, `apply`, or store setters from `page.evaluate` as "proof".
 
-Default camera (sample room, 1280×800 window, 3D view in the right third): Nicho is grabbable, and Prateleira is hidden behind the front wall `w1`. `orbit --dx -80` from a fresh `reset` exposes Prateleira. Feature recipes are in `features/`; read `features/README.md` first.
+Default camera (sample room, 1280×800 window, 3D canvas at x 791–1280): Nicho is grabbable, and Prateleira is hidden behind the front wall `w1`. `orbit --dx -80` from a fresh `reset` exposes Prateleira. Feature recipes are in `features/`; read `features/README.md` first.
 
 ## Evidence
 
@@ -145,4 +147,4 @@ This kills exactly the two process groups this run started (Vite and Chrome, eac
 
 - `bin/catlab-verify`: the entry point above (bash). `up`/`doctor`/`down`/`reset` live here.
 - `driver/driver.mjs`: the browser half (Playwright over CDP). It is invoked by `catlab-verify`; you shouldn't need to call it directly (`node driver/driver.mjs <runDir> <command> [args]`).
-- Env overrides: `CATLAB_CHROME` (browser binary), `CATLAB_EVIDENCE_ROOT`, `CATLAB_RUNS_ROOT`.
+- Env overrides: `CATLAB_CHROME` (browser binary), `CATLAB_GL` (`gpu` or `swiftshader`), `CATLAB_EVIDENCE_ROOT`, `CATLAB_RUNS_ROOT`.

@@ -8,12 +8,14 @@ A toolbar runs across the top: the plan tools (`Parede`, `Porta`, `Janela`, `Zon
 - `toolbar-history` runs undo and redo; each button is disabled (`toolbar[].disabled`) when there is nothing to do.
 - `tree` lists walls as `Parede <id> · <length> mm`, their items as `Porta <id>`, `Janela <id>`, `Zona <id>` or `<Peça> <id>`, and floor zones under `Zonas de piso`.
 - `select-tree` selects from the tree; `select-3d` selects a piece by pressing on it in 3D. A selection whose item disappears (delete, undo, open) is dropped.
-- `properties` shows the title (`Janela window`, `Peça p1 · Prateleira`) and fields: wall `Espessura`, `Altura`; door `Offset`, `Largura`, `Altura`; window the same plus `Peitoril`; wall zone `Lado`, `Offset`, `Elevação`, `Largura`, `Altura`; piece `Lado`, `Offset`, `Elevação`.
+- `properties` shows the title (`Janela window`, `Peça p1 · Prateleira`) and fields: wall `Espessura`, `Altura`; door `Offset`, `Largura`, `Altura`, `Abre para` (`Esquerdo`/`Direito`), `Dobradiça` (`Início`/`Fim`); window the same plus `Peitoril`; wall zone `Lado`, `Offset`, `Elevação`, `Largura`, `Altura`; piece `Lado`, `Offset`, `Elevação`.
 - `properties-undo` makes each committed value one step that Ctrl+Z undoes.
 - `delete` removes the selection with the Delete key, `Apagar seleção` or the properties `Apagar` button; undo brings it back, selected again.
 - `palette-add` adds a piece from the palette on the selected wall and selects it.
 - `save` downloads `catlab.json`, which the app's own parser accepts.
 - `open` replaces the project with a saved file, clears history and the selection, and refits both views.
+- `open-confirm` asks `Descartar alterações?` first when the project changed since the last save or open. `Cancelar` keeps the current project; `Descartar e abrir` opens the file.
+- `enquadrar` refits the 3D view to the room with `f` (or `Enquadrar` in the palette), without changing the project.
 - `open-invalid` shows a toast `Não foi possível abrir <file>` with the path and reason, such as `walls.w2.a: canto n9 não existe`, and keeps the project.
 
 ## How to get to it (user POV)
@@ -40,6 +42,9 @@ Preconditions:
 - **Save.** Run `$V save ui-shell/saved.json`. `suggested` is `catlab.json` and `parsed` is `{ok: true, walls: 4, pieces: 3}`. `$V save ui-shell/saved-key.json --key` does the same through Ctrl+S.
 - **Open it.** Run `$V reset` (2 pieces), then `$V open-file <evidence>/ui-shell/saved.json`. `after.pieces` has `Prateleira#2` again at `{x: 2000, y: 2800}`, the tree has 10 rows, and `Desfazer` is disabled (fresh history). Run `$V shot ui-shell/opened.png`.
 - **Open a broken file.** Write a copy with `w2`'s `a` changed to `n9`, for example `sed 's/"a": "n2"/"a": "n9"/' saved.json > broken.json`. Run `$V open-file <evidence>/ui-shell/broken.json --key`. `after.toasts` is `["Não foi possível abrir broken.jsonwalls.w2.a: canto n9 não existe"]` and `pieces`, `tree` and `plan.walls` equal `before`. Run `$V shot ui-shell/open-broken.png`.
+- **Door fields.** Run `$V reset`, then `$V tree-select Porta door`. `properties.fields` labels are `Offset (mm)`, `Largura (mm)`, `Altura (mm)`, `Abre para`, `Dobradiça`.
+- **Open over unsaved changes.** Then run `$V prop-set Largura 900`, `$V tree-select Parede w3 · 4000 mm`, and `$V open-file <evidence>/ui-shell/saved.json`. `after.alert` is `{title: "Descartar alterações?", buttons: ["Cancelar", "Descartar e abrir"]}`. Run `$V shot ui-shell/open-confirm.png`. `$V button Cancelar` closes it with the tree still at 9 rows. Run `open-file` again, then `$V button Descartar e abrir`: the tree has 10 rows and `Desfazer` is disabled.
+- **Enquadrar.** Run `$V reset`, `$V zoom --delta -400`, then `$V key f`. `after.zoom3d` is back below `before.zoom3d`, and the project is unchanged.
 
 ## Gotchas
 
@@ -48,4 +53,5 @@ Preconditions:
 - `tree-select` matches the row label exactly, including the `·` and the length: `$V tree-select Parede w3 · 4000 mm`.
 - A new piece goes on the wall's room-facing face. On `w1` and `w2` that face points away from the default camera, so add on `w3` or `w4` to see it, or orbit.
 - `save` checks the download with the app's own `parseProject` in the page; that is a read, not a mutation. `open-file` takes a path on this machine; keep files under the evidence dir.
-- The 3D view is the right third of the window now, so the default camera frames the room smaller than before the shell.
+- The 3D view is the right pane (canvas x 791–1280 in the 1280 px window), so the default camera frames the room small.
+- `open-file` reports the confirm dialog in `after.alert` instead of loading the file; answer it with `$V button`. The **Open it** step loads straight away only because it runs right after `reset`.
