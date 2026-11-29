@@ -11,14 +11,14 @@ Editor 3D de gatificação. O usuário desenha um cômodo (paredes, portas, jane
 - A porta não tem peitoril, e o tipo impede isso.
 - Toda edição é um `Command` aplicado por `apply`, uma função pura. A toolbar, os atalhos, a paleta, a linha de comando estilo AutoCAD e um agente chamam os mesmos comandos. Os ids novos vêm no comando.
 - Os problemas de posicionamento (`checkPlacement`) são avisos, não erros. Comando inválido lança erro.
-- O cômodo é desenhado em planta 2D, e o 3D serve para ver e posicionar peças. A planta fica à esquerda e o 3D à direita, numa grade CSS simples até a casca da etapa 6.
+- O cômodo é desenhado em planta 2D, e o 3D serve para ver e posicionar peças. A toolbar fica em cima. Embaixo, em painéis redimensionáveis, ficam a barra lateral (árvore em cima, propriedades embaixo), a planta e o 3D.
 - A planta é um SVG com `viewBox` em milímetros de planta e y invertido, e não uma câmera ortográfica do R3F. O y é invertido em cada ponto, e não por uma transformação, então o texto das cotas não sai espelhado. Traço, fonte e alcance do snap são medidos em pixels e divididos pela escala.
 - A ferramenta de parede é uma máquina de estados pura (`src/plan/wallTool.ts`) que emite o `addWall` existente. Cada parede é um passo de desfazer. O estado da ferramenta é derivado do projeto a cada render: se desfazer apaga o canto de onde ela desenhava, ela volta a ficar parada.
 - O clique encaixa primeiro num canto a até 10 px. Senão, encaixa na horizontal ou na vertical que passa pelo último canto, se estiver a até 10 px dela. Senão, encaixa no grid de 100 mm. O ponto encaixado é sempre em milímetros inteiros.
 - Uma sequência de paredes termina quando o fim cai num canto que já existia. É assim que clicar no primeiro canto fecha o cômodo. Um ponto livre na mesma posição de um canto reaproveita esse canto.
 - O comprimento digitado vai do último canto na direção do cursor já encaixado.
 - A ferramenta não cria duas paredes entre os mesmos dois cantos, nem parede de comprimento zero.
-- Os ids novos são o menor `n<k>`, `w<k>`, `o<k>` (aberturas) ou `z<k>` (zonas) livre. Depois de desfazer, um id pode voltar a ser usado.
+- Os ids novos são o menor `n<k>`, `w<k>`, `o<k>` (aberturas), `z<k>` (zonas) ou `p<k>` (peças) livre. Depois de desfazer, um id pode voltar a ser usado.
 - Cada cota fica do lado de fora do seu cômodo, longe do centro dos cantos ligados àquela parede.
 - O 3D reenquadra a câmera quando a extensão das paredes muda.
 - A planta tem uma ferramenta por vez: parede, porta, janela ou zona impedida. Trocar de ferramenta descarta a parede em andamento, e Esc volta para a parede.
@@ -28,7 +28,16 @@ Editor 3D de gatificação. O usuário desenha um cômodo (paredes, portas, jane
 - A largura digitada, em milímetros inteiros, substitui a padrão até o próximo clique.
 - Não cabe item mais largo que a parede, nem porta ou janela sobre outra porta ou janela da mesma parede. A prévia fica vermelha e o clique não faz nada. Zonas podem sobrepor qualquer coisa.
 - A planta desenha as aberturas no estilo CAD: a parede aparece cortada no vão, a porta tem folha e arco abrindo para o centro do cômodo, e a janela tem as duas faces e a linha do vidro. A zona de parede é uma faixa vermelha do lado dela, e a zona de piso é um polígono vermelho translúcido.
-- Stack: React 19, Vite, Tailwind, ui-sdk (toolbar, resizable, number-input, tree, command), three com @react-three/fiber e drei, e Vitest.
+- O arquivo do projeto é o JSON do `Project`, com `version: 1`. O `parseProject` valida tudo na fronteira, sem dependência nova, e devolve um erro em português com o caminho, como `walls.w2.a: canto n9 não existe`. Dentro do app, o tipo é confiável.
+- No arquivo, zonas de parede e peças aceitam offset negativo. A face de fora de um canto em meia-esquadria começa antes do nó `a`, e a ferramenta e o arrasto já põem coisas ali. Aberturas, larguras, alturas e elevações seguem com os limites de antes.
+- Salvar baixa `catlab.json`. Abrir troca o projeto, zera o histórico e remonta a planta e o 3D, que reenquadram. Um arquivo inválido mostra o erro num toast e não muda nada.
+- `resizeWall`, `updateOpening` e `updateZone` editam pelo painel de propriedades. Aberturas e zonas não trocam de parede por esses comandos. Comando que não muda nada devolve o mesmo projeto e não cria passo de desfazer.
+- A seleção fica na casca e é derivada do projeto a cada render, como a ferramenta de parede. Se o item some, ela vira nula. Se desfazer traz o item de volta, ele volta selecionado.
+- Seleciona-se pela árvore, ou apertando uma peça no 3D. A planta pinta de azul a parede, abertura ou zona selecionada, e o 3D contorna de azul a peça selecionada.
+- Uma tabela de campos por tipo de item monta o painel de propriedades. Cada valor confirmado com Enter ou ao sair do campo é um passo de desfazer. O lado usa um controle de duas opções.
+- Um registro de ações alimenta a toolbar, os atalhos e a paleta. Os atalhos são ignorados com o foco num campo de texto. Delete apaga a seleção.
+- Adicionar peça usa a parede selecionada, ou a parede do item selecionado. A peça vai para a face voltada para o centro do cômodo, centrada, com a base a 1200 mm, presa à face. Depois ela fica selecionada.
+- Stack: React 19, Vite, Tailwind, ui-sdk com o `web.css` (toolbar, toggle, resizable, tree, number-input, segmented-control, command, dialog, file-input, toast), three com @react-three/fiber e drei, e Vitest.
 
 ## Etapas
 
@@ -40,7 +49,7 @@ Editor 3D de gatificação. O usuário desenha um cômodo (paredes, portas, jane
 | 3 | Peças na parede sobre o cômodo fixo: arrastar na face (offset e elevação), avisos de colisão | feito |
 | 4 | Planta 2D: ferramenta de parede com snap (grid, cantos, 0°/90°), comprimento digitado e cotas | feito |
 | 5 | Portas, janelas e zonas impedidas pela interface | feito |
-| 6 | Casca de UI com ui-sdk (toolbar, painéis, propriedades, árvore, paleta) e salvar/abrir JSON com parse na fronteira | próxima |
+| 6 | Casca de UI com ui-sdk (toolbar, painéis, propriedades, árvore, paleta) e salvar/abrir JSON com parse na fronteira | feito |
 
 Primeiro marco de produto: desenhar um retângulo de 4 × 3 m com snap, ver as cotas, ver o mesmo cômodo em 3D ao lado e desfazer com Ctrl+Z.
 
@@ -54,15 +63,18 @@ Primeiro marco de produto: desenhar um retângulo de 4 × 3 m com snap, ver as c
 - Os construtores de id não validam a entrada.
 - Arrastar uma peça encaixa em passos de 10 mm e para no fim da face em que está (canto incluído) e na altura da parede, então o arrasto nunca deixa a peça fora da parede.
 - Ainda não dá para trocar a peça de parede ou de lado arrastando.
-- Ainda não dá para adicionar peças pela interface. A paleta vem na etapa 6.
 - Não há junção em T. Clicar no meio de uma parede não a divide, e o novo canto fica solto em cima dela.
 - A planta ainda não mostra peças.
-- O peitoril e a altura da janela, a altura da porta e da zona e o lado para onde a porta abre só ficam editáveis com o painel de propriedades da etapa 6. A porta sempre abre para dentro, com a dobradiça no começo do vão.
-- Nada se apaga pela interface, só desfazendo.
+- O lado para onde a porta abre não está no modelo. A porta sempre abre para dentro, com a dobradiça no começo do vão.
 - Ainda não dá para desenhar zonas de piso.
-- Os botões de ferramenta são botões nativos até a toolbar do ui-sdk na etapa 6.
-- A ferramenta não confere se a porta ou a janela cabe na altura da parede. Hoje toda parede tem 2600, então isso só importa quando der para abrir projetos na etapa 6.
+- Nem a ferramenta nem o painel de propriedades conferem se a porta ou a janela cabe na altura da parede. Um arquivo aberto pode ter paredes de outras alturas.
 - Refazer depois de um desfazer no meio de uma sequência retoma o desenho a partir do canto restaurado.
 - O comprimento digitado aceita só milímetros inteiros.
 - O lado da cota usa o centro dos cantos do cômodo, então pode cair do lado de dentro em cômodos côncavos, como um L.
 - Reenquadrar o 3D quando a extensão das paredes muda desfaz o zoom que o usuário tinha dado.
+- No `vite` dev, o Vite DevTools pega o Ctrl+K antes do app, para a paleta dele. A paleta do catlab abre pelo botão `Paleta`. No build, o Ctrl+K funciona.
+- Com o foco num campo de propriedades, Ctrl+Z desfaz o texto do campo, não o projeto.
+- Abrir um arquivo descarta o projeto atual sem perguntar.
+- A planta ainda não seleciona por clique, e a árvore não abre sozinha a parede de uma peça selecionada no 3D.
+- Mudar a espessura de uma parede não reposiciona o que está nela.
+- A casca não tem testes de componente. Ela é verificada no navegador pelo verify-catlab.
