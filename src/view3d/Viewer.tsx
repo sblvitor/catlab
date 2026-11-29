@@ -40,7 +40,7 @@ export function Viewer({ project, catalog, execute, selectedPiece, onSelectPiece
     [project, drag],
   );
   const warnings = useMemo(() => placementWarnings(shown, catalog), [shown, catalog]);
-  const warned = new Set(warnings.map((w) => w.pieceId));
+  const warned = new Set(warnings.flatMap((w) => (w.item.kind === "piece" ? [w.item.id] : [])));
   const dragging = drag !== null;
   useEffect(() => {
     if (!dragging) return;

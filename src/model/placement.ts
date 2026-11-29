@@ -1,7 +1,7 @@
 import type { Catalog } from "./catalog";
-import { openingRect, pieceRect, rectFitsWall, rectsOverlap } from "./geometry";
+import { openingRect, pieceRect, rectFitsWall, rectsOverlap, usableSpan } from "./geometry";
 import type { OpeningId, PieceId, ZoneId } from "./ids";
-import { lookup, type Piece, type Project } from "./project";
+import { lookup, type Opening, type Piece, type Project } from "./project";
 
 export type PlacementIssue =
   | { kind: "outside-wall" }
@@ -37,6 +37,26 @@ export function checkPlacement(project: Project, catalog: Catalog, piece: Piece)
       rectsOverlap(rect, pieceRect(other, lookup(catalog, other.typeId)))
     ) {
       issues.push({ kind: "overlaps-piece", pieceId: other.id });
+    }
+  }
+
+  return issues;
+}
+
+export type OpeningIssue = { kind: "outside-span" } | { kind: "taller-than-wall" } | { kind: "overlaps-opening"; openingId: OpeningId };
+
+export function checkOpening(project: Project, opening: Opening): OpeningIssue[] {
+  const wall = lookup(project.walls, opening.wallId);
+  const rect = openingRect(opening);
+  const span = usableSpan(project, wall, "through");
+  const issues: OpeningIssue[] = [];
+
+  if (rect.offset < span.start || rect.offset + rect.width > span.end) issues.push({ kind: "outside-span" });
+  if (rect.elevation + rect.height > wall.height) issues.push({ kind: "taller-than-wall" });
+
+  for (const other of Object.values(project.openings)) {
+    if (other.id !== opening.id && other.wallId === opening.wallId && rectsOverlap(rect, openingRect(other))) {
+      issues.push({ kind: "overlaps-opening", openingId: other.id });
     }
   }
 
