@@ -1,45 +1,179 @@
-import { useEffect, useState } from "react";
+import { FileInput, createFileInputController } from "@ui-sdk/react/file-input";
+import { Resizable, ResizableHandle, ResizablePanel } from "@ui-sdk/react/resizable";
+import { Toggle, ToggleGroup } from "@ui-sdk/react/toggle";
+import { Toast, ToastClose, ToastDescription, ToastRegion, ToastTitle, toast } from "@ui-sdk/react/toast";
+import { Toolbar, ToolbarButton, ToolbarSeparator } from "@ui-sdk/react/toolbar";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { starterCatalog } from "./model/catalog";
+import { parseProject, serializeProject } from "./model/projectFile";
 import { sampleProject } from "./model/sample";
-import { createHistoryStore, type HistoryStore } from "./state/historyStore";
-import { useHistory } from "./state/useHistory";
+import { wallIdle, type PlanTool } from "./plan/placeTool";
 import { PlanView } from "./plan/PlanView";
+import { actionForKey, createActions, toolValue, type Action, type ActionContext } from "./shell/actions";
+import { Palette } from "./shell/Palette";
+import { Properties } from "./shell/Properties";
+import { inspect } from "./shell/properties";
+import { ProjectTree } from "./shell/ProjectTree";
+import { liveSelection, type Selection } from "./shell/selection";
+import { projectTree } from "./shell/tree";
+import { createHistoryStore } from "./state/historyStore";
+import { useHistory } from "./state/useHistory";
 import { Viewer } from "./view3d/Viewer";
+
+const catalog = starterCatalog;
+const actions = createActions(catalog);
+const byId = (id: string) => actions.find((a) => a.id === id)!;
+const toolActions = actions.filter((a) => a.group === "Ferramentas");
+const toolbarActions = [["undo", "redo"], ["open", "save"], ["delete", "palette"]].map((ids) => ids.map(byId));
 
 function App() {
   const [store] = useState(() => createHistoryStore(sampleProject));
-  const { project } = useHistory(store);
-  useUndoShortcuts(store);
+  const { project, canUndo, canRedo } = useHistory(store);
+  const [docKey, setDocKey] = useState(0);
+  const [tool, setTool] = useState<PlanTool>(wallIdle);
+  const [storedSelection, select] = useState<Selection>(null);
+  const selection = liveSelection(project, storedSelection);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [files] = useState(createFileInputController);
+
+  const openFile = async (file: File) => {
+    const result = parseProject(await file.text(), catalog);
+    if (!result.ok) {
+      toast.error(`Não foi possível abrir ${file.name}`, { description: result.error, duration: Infinity });
+      return;
+    }
+    store.load(result.project);
+    select(null);
+    setTool(wallIdle);
+    setDocKey((n) => n + 1);
+  };
+
+  const ctx: ActionContext = {
+    project,
+    catalog,
+    selection,
+    tool,
+    canUndo,
+    canRedo,
+    execute: store.execute,
+    undo: store.undo,
+    redo: store.redo,
+    setTool,
+    select,
+    save: () => download(serializeProject(project), "catlab.json"),
+    open: () => files.open(),
+    openPalette: () => setPaletteOpen(true),
+  };
+  useActionShortcuts(ctx);
+
+  const items = useMemo(() => projectTree(project, catalog), [project]);
+  const run = (action: Action) => action.disabled(ctx) === null && action.run(ctx);
 
   return (
-    <main className="grid h-svh w-full grid-cols-2">
-      <section className="min-h-0 min-w-0 border-r border-neutral-300">
-        <PlanView project={project} execute={store.execute} />
-      </section>
-      <section className="min-h-0 min-w-0">
-        <Viewer project={project} catalog={starterCatalog} execute={store.execute} />
-      </section>
-    </main>
+    <div className="flex h-svh flex-col bg-white text-neutral-900">
+      <Toolbar aria-label="Barra de ferramentas" className="shrink-0 border-b border-neutral-300 px-2 py-1">
+        <ToggleGroup
+          aria-label="Ferramentas da planta"
+          value={[toolValue(tool)]}
+          deselectable={false}
+          onValueChange={([id]) => id !== undefined && run(byId(id))}
+        >
+          {toolActions.map((action) => (
+            <Toggle key={action.id} value={action.id}>
+              {action.label}
+            </Toggle>
+          ))}
+        </ToggleGroup>
+        {toolbarActions.map((group) => [
+          <ToolbarSeparator key={`${group[0].id}-separator`} />,
+          ...group.map((action) => {
+            const reason = action.disabled(ctx);
+            return (
+              <ToolbarButton key={action.id} disabled={reason !== null} title={reason ?? undefined} onClick={() => run(action)}>
+                {action.id === "palette" ? "Paleta" : action.label}
+              </ToolbarButton>
+            );
+          }),
+        ])}
+      </Toolbar>
+      <Resizable className="min-h-0 flex-1 rounded-none border-0">
+        <ResizablePanel defaultSize="300px" minSize="220px" maxSize="40%" className="p-0">
+          <Resizable orientation="vertical" className="h-full">
+            <ResizablePanel defaultSize={55} minSize={20} className="overflow-auto p-2">
+              <ProjectTree items={items} selection={selection} onSelect={select} />
+            </ResizablePanel>
+            <ResizableHandle aria-label="Redimensionar árvore" />
+            <ResizablePanel minSize={20} className="overflow-auto p-3">
+              <Properties inspection={inspect(project, catalog, selection)} execute={store.execute} onDelete={() => run(byId("delete"))} />
+            </ResizablePanel>
+          </Resizable>
+        </ResizablePanel>
+        <ResizableHandle aria-label="Redimensionar barra lateral" />
+        <ResizablePanel minSize={20} className="p-0">
+          <PlanView key={docKey} project={project} execute={store.execute} tool={tool} onToolChange={setTool} selection={selection} />
+        </ResizablePanel>
+        <ResizableHandle aria-label="Redimensionar planta" />
+        <ResizablePanel minSize={20} className="p-0">
+          <Viewer
+            key={docKey}
+            project={project}
+            catalog={catalog}
+            execute={store.execute}
+            selectedPiece={selection?.kind === "piece" ? selection.id : null}
+            onSelectPiece={(id) => select({ kind: "piece", id })}
+          />
+        </ResizablePanel>
+      </Resizable>
+      <FileInput
+        accept=".json,application/json"
+        controller={files}
+        value={[]}
+        onValueChange={([file]) => file !== undefined && void openFile(file)}
+        className="hidden"
+      />
+      <Palette open={paletteOpen} onOpenChange={setPaletteOpen} actions={actions.filter((a) => a.id !== "palette")} ctx={ctx} />
+      <ToastRegion side="bottom" align="end">
+        {() => (
+          <Toast className="w-96">
+            <ToastTitle />
+            <ToastDescription />
+            <ToastClose aria-label="Fechar" />
+          </Toast>
+        )}
+      </ToastRegion>
+    </div>
   );
 }
 
-function useUndoShortcuts(store: HistoryStore) {
+function useActionShortcuts(ctx: ActionContext) {
+  const latest = useRef(ctx);
+  useEffect(() => {
+    latest.current = ctx;
+  });
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (!(event.ctrlKey || event.metaKey) || event.altKey || isEditable(event.target)) return;
-      const key = event.key.toLowerCase();
-      if (key === "z" && !event.shiftKey) store.undo();
-      else if ((key === "z" && event.shiftKey) || (key === "y" && event.ctrlKey && !event.shiftKey)) store.redo();
-      else return;
+      if (isEditable(event.target)) return;
+      const action = actionForKey(actions, event);
+      if (action === undefined) return;
       event.preventDefault();
+      if (action.disabled(latest.current) === null) action.run(latest.current);
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [store]);
+  }, []);
 }
 
 function isEditable(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && (target.isContentEditable || target.closest("input, textarea") !== null);
+}
+
+function download(text: string, name: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
 export default App;

@@ -4,7 +4,8 @@ import { wallEnds } from "../model/geometry";
 import { lookup, type Node, type Opening, type Project, type Wall, type WallRect, type WallSide } from "../model/project";
 import { mm } from "../model/units";
 import { alongWall, dimension, openingSymbol, roomCentres, wallFootprint, zoneStrip, type Dimension, type Segment } from "./drawing";
-import { placeCommand, placement, presets, wallAt, type Placeable, type Placement, type PlacementProblem, type PlanTool } from "./placeTool";
+import type { Selection } from "../shell/selection";
+import { placeCommand, placement, presets, wallAt, wallIdle, type Placeable, type Placement, type PlacementProblem, type PlanTool } from "./placeTool";
 import { snapPoint, type Snap } from "./snap";
 import { fitView, panBy, toPlan, viewBox, zoomAt, type PlanView as View, type Point, type Size } from "./view";
 import { liveTool, typedEnd, wallToolStep, type WallTool, type WallToolEvent } from "./wallTool";
@@ -35,16 +36,17 @@ const colors = {
   zone: "#e0403a",
 };
 
-const wallIdle: PlanTool = { kind: "wall", wall: { mode: "idle" } };
-const toolbar: { label: string; tool: PlanTool }[] = [
-  { label: "Parede", tool: wallIdle },
-  ...(Object.keys(presets) as Placeable[]).map((what) => ({ label: presets[what].label, tool: { kind: "place", what, typed: "" } as const })),
-];
-const sameTool = (p: PlanTool, q: PlanTool) => (p.kind === "wall" ? q.kind === "wall" : q.kind === "place" && p.what === q.what);
-
 type Pan = { pointerId: number; last: Point };
 
-export function PlanView({ project, execute }: { project: Project; execute: (command: Command) => void }) {
+type Props = {
+  project: Project;
+  execute: (command: Command) => void;
+  tool: PlanTool;
+  onToolChange: (tool: PlanTool) => void;
+  selection: Selection;
+};
+
+export function PlanView({ project, execute, tool: storedTool, onToolChange: setTool, selection }: Props) {
   const svg = useRef<SVGSVGElement>(null);
   const app = useRef<HTMLDivElement>(null);
   const [initialNodes] = useState(project.nodes);
@@ -52,9 +54,15 @@ export function PlanView({ project, execute }: { project: Project; execute: (com
   const [view, setView] = useState<View | null>(null);
   const [cursor, setCursor] = useState<Point | null>(null);
   const [pan, setPan] = useState<Pan | null>(null);
-  const [storedTool, setTool] = useState<PlanTool>(wallIdle);
   const tool: PlanTool = storedTool.kind === "wall" ? { kind: "wall", wall: liveTool(project, storedTool.wall) } : storedTool;
   const wallTool = tool.kind === "wall" ? tool.wall : null;
+  const toolName = tool.kind === "wall" ? "wall" : tool.what;
+  const chosenTool = useRef(toolName);
+  useEffect(() => {
+    if (chosenTool.current === toolName) return;
+    chosenTool.current = toolName;
+    app.current?.focus();
+  }, [toolName]);
 
   useEffect(() => {
     const element = svg.current;
@@ -154,54 +162,34 @@ export function PlanView({ project, execute }: { project: Project; execute: (com
     else return;
     event.preventDefault();
   };
-  const choose = (next: PlanTool) => {
-    setTool(next);
-    app.current?.focus();
-  };
-
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <div role="group" aria-label="Ferramentas da planta" className="flex gap-1 border-b border-neutral-300 bg-white px-2 py-1.5">
-        {toolbar.map(({ label, tool: option }) => (
-          <button
-            key={label}
-            type="button"
-            aria-pressed={sameTool(tool, option)}
-            className="rounded border border-neutral-300 px-2.5 py-1 text-sm text-neutral-700 hover:bg-neutral-100 aria-pressed:border-neutral-800 aria-pressed:bg-neutral-800 aria-pressed:text-white"
-            onClick={() => choose(option)}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      <div
-        ref={app}
-        tabIndex={0}
-        role="application"
-        aria-label="Planta 2D"
-        className="flex min-h-0 flex-1 flex-col bg-[#f7f7f5] outline-none focus:ring-2 focus:ring-blue-500 focus:ring-inset"
-        onKeyDown={onKeyDown}
+    <div
+      ref={app}
+      tabIndex={0}
+      role="application"
+      aria-label="Planta 2D"
+      className="flex h-full min-h-0 flex-col bg-[#f7f7f5] outline-none focus:ring-2 focus:ring-blue-500 focus:ring-inset"
+      onKeyDown={onKeyDown}
+    >
+      <svg
+        ref={svg}
+        aria-label="Planta"
+        className="min-h-0 flex-1 cursor-crosshair touch-none select-none"
+        viewBox={view !== null && size !== null ? viewBox(view, size) : undefined}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={endPan}
+        onPointerCancel={endPan}
+        onPointerLeave={() => tool.kind === "place" && setCursor(null)}
+        onContextMenu={(event) => event.preventDefault()}
       >
-        <svg
-          ref={svg}
-          aria-label="Planta"
-          className="min-h-0 flex-1 cursor-crosshair touch-none select-none"
-          viewBox={view !== null && size !== null ? viewBox(view, size) : undefined}
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={endPan}
-          onPointerCancel={endPan}
-          onPointerLeave={() => tool.kind === "place" && setCursor(null)}
-          onContextMenu={(event) => event.preventDefault()}
-        >
-          {view !== null && size !== null && (
-            <PlanDrawing project={project} view={view} size={size} wallTool={wallTool} snap={snap} placed={placed} />
-          )}
-        </svg>
-        <p aria-live="polite" className="border-t border-neutral-300 bg-white px-3 py-1.5 text-sm text-neutral-700">
-          {hint(project, tool, placed)}
-        </p>
-      </div>
+        {view !== null && size !== null && (
+          <PlanDrawing project={project} view={view} size={size} wallTool={wallTool} snap={snap} placed={placed} selection={selection} />
+        )}
+      </svg>
+      <p aria-live="polite" className="border-t border-neutral-300 bg-white px-3 py-1.5 text-sm text-neutral-700">
+        {hint(project, tool, placed)}
+      </p>
     </div>
   );
 }
@@ -235,9 +223,18 @@ const sy = (y: number) => -y;
 const points = (ps: Point[]) => ps.map((p) => `${p.x},${sy(p.y)}`).join(" ");
 const path = (lines: Point[][]) => lines.map((line) => line.map((p, i) => `${i === 0 ? "M" : "L"}${p.x} ${sy(p.y)}`).join("")).join("");
 
-type DrawingProps = { project: Project; view: View; size: Size; wallTool: WallTool | null; snap: Snap | null; placed: Placement | null };
+type DrawingProps = {
+  project: Project;
+  view: View;
+  size: Size;
+  wallTool: WallTool | null;
+  snap: Snap | null;
+  placed: Placement | null;
+  selection: Selection;
+};
 
-function PlanDrawing({ project, view, size, wallTool, snap, placed }: DrawingProps) {
+function PlanDrawing({ project, view, size, wallTool, snap, placed, selection }: DrawingProps) {
+  const selected = (kind: NonNullable<Selection>["kind"], id: string) => selection?.kind === kind && selection.id === id;
   const unit = 1 / view.scale;
   const centres = roomCentres(project);
   const dimensionStyle = (thickness: number) => ({
@@ -264,7 +261,17 @@ function PlanDrawing({ project, view, size, wallTool, snap, placed }: DrawingPro
       <Grid view={view} size={size} />
       <g fill={colors.zone} fillOpacity={0.15} stroke={colors.zone} strokeWidth={px.stroke * unit}>
         {Object.values(project.zones).map(
-          (zone) => zone.kind === "floor" && <polygon key={zone.id} data-zone-id={zone.id} data-kind="floor" points={points(zone.polygon)} />,
+          (zone) =>
+            zone.kind === "floor" && (
+              <polygon
+                key={zone.id}
+                data-zone-id={zone.id}
+                data-kind="floor"
+                data-selected={selected("zone", zone.id) || undefined}
+                points={points(zone.polygon)}
+                {...(selected("zone", zone.id) && { fill: colors.preview, stroke: colors.preview })}
+              />
+            ),
         )}
       </g>
       <g fill={colors.wall} stroke={colors.wall} strokeWidth={px.stroke * unit} strokeLinejoin="round">
@@ -276,7 +283,9 @@ function PlanDrawing({ project, view, size, wallTool, snap, placed }: DrawingPro
               data-wall-id={wall.id}
               data-from={`${a.x},${a.y}`}
               data-to={`${b.x},${b.y}`}
+              data-selected={selected("wall", wall.id) || undefined}
               points={points(wallFootprint(project, wall))}
+              {...(selected("wall", wall.id) && { fill: colors.preview, stroke: colors.preview })}
             />
           );
         })}
@@ -284,8 +293,24 @@ function PlanDrawing({ project, view, size, wallTool, snap, placed }: DrawingPro
       {Object.values(project.openings).map((opening) => {
         const wall = lookup(project.walls, opening.wallId);
         return (
-          <g key={opening.id} data-opening-id={opening.id} data-kind={opening.kind} data-wall={wall.id} data-offset={opening.rect.offset} data-width={opening.rect.width}>
-            <OpeningMark project={project} wall={wall} kind={opening.kind} rect={opening.rect} room={roomOf(wall)} unit={unit} color={colors.wall} />
+          <g
+            key={opening.id}
+            data-opening-id={opening.id}
+            data-kind={opening.kind}
+            data-wall={wall.id}
+            data-offset={opening.rect.offset}
+            data-width={opening.rect.width}
+            data-selected={selected("opening", opening.id) || undefined}
+          >
+            <OpeningMark
+              project={project}
+              wall={wall}
+              kind={opening.kind}
+              rect={opening.rect}
+              room={roomOf(wall)}
+              unit={unit}
+              color={selected("opening", opening.id) ? colors.preview : colors.wall}
+            />
           </g>
         );
       })}
@@ -293,8 +318,17 @@ function PlanDrawing({ project, view, size, wallTool, snap, placed }: DrawingPro
         if (zone.kind !== "wall") return null;
         const wall = lookup(project.walls, zone.wallId);
         return (
-          <g key={zone.id} data-zone-id={zone.id} data-kind="wall" data-wall={wall.id} data-side={zone.side} data-offset={zone.rect.offset} data-width={zone.rect.width}>
-            <ZoneMark project={project} wall={wall} side={zone.side} rect={zone.rect} unit={unit} color={colors.zone} />
+          <g
+            key={zone.id}
+            data-zone-id={zone.id}
+            data-kind="wall"
+            data-wall={wall.id}
+            data-side={zone.side}
+            data-offset={zone.rect.offset}
+            data-width={zone.rect.width}
+            data-selected={selected("zone", zone.id) || undefined}
+          >
+            <ZoneMark project={project} wall={wall} side={zone.side} rect={zone.rect} unit={unit} color={selected("zone", zone.id) ? colors.preview : colors.zone} />
           </g>
         );
       })}

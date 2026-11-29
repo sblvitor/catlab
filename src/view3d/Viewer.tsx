@@ -17,13 +17,22 @@ const colors = {
   piece: "#c8a878",
   warning: "#f08c28",
   zone: "#e0403a",
+  selected: "#2563eb",
 };
 
 const faceMaterial = { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 } as const;
 
 type PieceDrag = { pieceId: PieceId; grab: { offset: number; elevation: number }; mount: Piece["mount"] };
 
-export function Viewer({ project, catalog, execute }: { project: Project; catalog: Catalog; execute: (command: Command) => void }) {
+type Props = {
+  project: Project;
+  catalog: Catalog;
+  execute: (command: Command) => void;
+  selectedPiece: PieceId | null;
+  onSelectPiece: (id: PieceId) => void;
+};
+
+export function Viewer({ project, catalog, execute, selectedPiece, onSelectPiece }: Props) {
   const [drag, setDrag] = useState<PieceDrag | null>(null);
   const [hovered, setHovered] = useState<PieceId | null>(null);
   const shown = useMemo(
@@ -44,6 +53,7 @@ export function Viewer({ project, catalog, execute }: { project: Project; catalo
 
   const startDrag = (piece: Piece) => (event: ThreeEvent<PointerEvent>) => {
     if (event.button !== 0) return;
+    onSelectPiece(piece.id);
     const at = pointOnFace(project, piece.mount, event.ray);
     if (at === null) return;
     event.stopPropagation();
@@ -121,7 +131,7 @@ export function Viewer({ project, catalog, execute }: { project: Project; catalo
               onPointerOut={() => setHovered((id) => (id === piece.id ? null : id))}
             >
               <meshLambertMaterial color={warned.has(piece.id) ? colors.warning : colors.piece} {...faceMaterial} />
-              <Edges color={colors.edge} />
+              {piece.id === selectedPiece ? <Edges color={colors.selected} lineWidth={3} /> : <Edges color={colors.edge} />}
             </WallBox>
           );
         })}
