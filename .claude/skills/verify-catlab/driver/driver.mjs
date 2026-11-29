@@ -10,6 +10,14 @@ const state = JSON.parse(readFileSync(resolve(runDir, "state.json"), "utf8"));
 const browser = await chromium.connectOverCDP(`http://127.0.0.1:${state.cdpPort}`);
 const context = browser.contexts()[0];
 const page = context.pages().find((p) => p.url().startsWith(state.appUrl)) ?? context.pages()[0] ?? (await context.newPage());
+// Playwright's 30 s default turns a wrong label into a 30 s hang with the browser rendering the whole time.
+page.setDefaultTimeout(5000);
+// Moves the mouse onto the canvas corner, off the plan and the panels. A raw move, not locator.hover():
+// hover's actionability wait never passed on the canvas and sat out the whole timeout on every key.
+const mouseToCanvas = async () => {
+  const box = await page.locator("canvas").boundingBox();
+  if (box) await page.mouse.move(box.x + 5, box.y + 5);
+};
 
 // Reads the live R3F scene. It imports the exact pre-bundled module URLs the app loaded, so it
 // sees the app's own instances. It only reads; it never calls setters or commands.
@@ -110,7 +118,9 @@ const inspect = () =>
       title: document.title,
       cursor: canvas.closest(".relative")?.className.match(/cursor-[\w-]+/)?.[0] ?? null,
       zoom3d: +s.camera.zoom.toFixed(3),
-      camera: s.camera.matrixWorld.elements.concat(s.camera.zoom).map((n) => +n.toFixed(5)).join(","),
+      // 3 decimals is ~0.1 px at the default zoom. Finer, and settled() waits seconds for the
+      // OrbitControls damping tail to stop changing digits nobody can see.
+      camera: s.camera.matrixWorld.elements.concat(s.camera.zoom).map((n) => +n.toFixed(3)).join(","),
       warnings: list ? [...list.querySelectorAll("li")].map((li) => li.textContent) : [],
       walls3d,
       plan,
@@ -152,7 +162,7 @@ async function settled(timeoutMs = 20000) {
     const snap = await inspect().catch((e) => ({ ready: false, reason: String(e) }));
     if (snap.ready && last?.ready && snap.camera === last.camera) return snap;
     last = snap;
-    await page.waitForTimeout(250);
+    await page.waitForTimeout(150);
   }
   throw new Error(`scene not settled: ${JSON.stringify(last)}`);
 }
@@ -251,7 +261,7 @@ switch (command) {
   case "key": {
     // key <combo>, e.g. Control+z, Control+Shift+z, Control+y, Escape
     const before = strip(await settled());
-    await page.locator("canvas").hover({ position: { x: 5, y: 5 } }).catch(() => {});
+    await mouseToCanvas();
     await page.keyboard.press(args[0]);
     result = { action: { command: "key", combo: args[0] }, before, after: strip(await settled()) };
     break;
@@ -362,7 +372,7 @@ switch (command) {
   case "open-file": {
     const file = resolve(args.find((a) => !a.startsWith("--")));
     const before = await settled();
-    await page.locator("canvas").hover({ position: { x: 5, y: 5 } }).catch(() => {});
+    await mouseToCanvas();
     const press = args.includes("--key") ? page.keyboard.press("Control+o") : page.getByRole("button", { name: "Abrir", exact: true }).click();
     const [chooser] = await Promise.all([page.waitForEvent("filechooser"), press]);
     await chooser.setFiles(file);
@@ -418,7 +428,11 @@ switch (command) {
     break;
   }
   case "ping": {
-    result = { url: page.url(), title: await page.title(), version: browser.version() };
+    const webgl = await page.evaluate(() => {
+      const gl = document.createElement("canvas").getContext("webgl2");
+      return gl ? gl.getParameter(gl.getExtension("WEBGL_debug_renderer_info").UNMASKED_RENDERER_WEBGL) : null;
+    });
+    result = { url: page.url(), title: await page.title(), version: browser.version(), webgl };
     break;
   }
   default:
