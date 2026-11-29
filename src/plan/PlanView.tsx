@@ -1,28 +1,60 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import type { Command } from "../model/commands";
 import { wallEnds } from "../model/geometry";
-import type { Node, Project } from "../model/project";
+import { lookup, type Node, type Opening, type Project, type Wall, type WallRect, type WallSide } from "../model/project";
 import { mm } from "../model/units";
-import { dimension, roomCentres, wallFootprint, type Dimension, type Segment } from "./drawing";
+import { alongWall, dimension, openingSymbol, roomCentres, wallFootprint, zoneStrip, type Dimension, type Segment } from "./drawing";
+import { placeCommand, placement, presets, wallAt, type Placeable, type Placement, type PlacementProblem, type PlanTool } from "./placeTool";
 import { snapPoint, type Snap } from "./snap";
 import { fitView, panBy, toPlan, viewBox, zoomAt, type PlanView as View, type Point, type Size } from "./view";
 import { liveTool, typedEnd, wallToolStep, type WallTool, type WallToolEvent } from "./wallTool";
 
 const grid = mm(100);
-const px = { snap: 10, stroke: 1, dimOffset: 26, dimStart: 4, tick: 4, textGap: 8, font: 11, marker: 5, minGrid: 6 };
-const colors = { minor: "#ebebe7", major: "#d2d2cc", wall: "#3a3a38", dimension: "#5a5a56", preview: "#2563eb", snap: "#e8590c" };
+const px = {
+  snap: 10,
+  stroke: 1,
+  dimOffset: 26,
+  previewDimOffset: 48,
+  dimStart: 4,
+  tick: 4,
+  textGap: 8,
+  font: 11,
+  marker: 5,
+  minGrid: 6,
+  zoneDepth: 5,
+};
+const colors = {
+  background: "#f7f7f5",
+  minor: "#ebebe7",
+  major: "#d2d2cc",
+  wall: "#3a3a38",
+  dimension: "#5a5a56",
+  preview: "#2563eb",
+  problem: "#dc2626",
+  snap: "#e8590c",
+  zone: "#e0403a",
+};
+
+const wallIdle: PlanTool = { kind: "wall", wall: { mode: "idle" } };
+const toolbar: { label: string; tool: PlanTool }[] = [
+  { label: "Parede", tool: wallIdle },
+  ...(Object.keys(presets) as Placeable[]).map((what) => ({ label: presets[what].label, tool: { kind: "place", what, typed: "" } as const })),
+];
+const sameTool = (p: PlanTool, q: PlanTool) => (p.kind === "wall" ? q.kind === "wall" : q.kind === "place" && p.what === q.what);
 
 type Pan = { pointerId: number; last: Point };
 
 export function PlanView({ project, execute }: { project: Project; execute: (command: Command) => void }) {
   const svg = useRef<SVGSVGElement>(null);
+  const app = useRef<HTMLDivElement>(null);
   const [initialNodes] = useState(project.nodes);
   const [size, setSize] = useState<Size | null>(null);
   const [view, setView] = useState<View | null>(null);
   const [cursor, setCursor] = useState<Point | null>(null);
   const [pan, setPan] = useState<Pan | null>(null);
-  const [storedTool, setTool] = useState<WallTool>({ mode: "idle" });
-  const tool = liveTool(project, storedTool);
+  const [storedTool, setTool] = useState<PlanTool>(wallIdle);
+  const tool: PlanTool = storedTool.kind === "wall" ? { kind: "wall", wall: liveTool(project, storedTool.wall) } : storedTool;
+  const wallTool = tool.kind === "wall" ? tool.wall : null;
 
   useEffect(() => {
     const element = svg.current;
@@ -48,13 +80,18 @@ export function PlanView({ project, execute }: { project: Project; execute: (com
     };
   }, [initialNodes]);
 
-  const anchor = tool.mode === "drawing" ? tool.start.at : null;
+  const anchor = wallTool?.mode === "drawing" ? wallTool.start.at : null;
   const snapAt = (point: Point, scale: number): Snap =>
     snapPoint({ cursor: point, nodes: project.nodes, anchor, tolerance: px.snap / scale, grid });
-  const send = (event: WallToolEvent) => {
-    const step = wallToolStep(project, tool, event);
-    setTool(step.tool);
+  const send = (wall: WallTool, event: WallToolEvent) => {
+    const step = wallToolStep(project, wall, event);
+    setTool({ kind: "wall", wall: step.tool });
     if (step.command !== null) execute(step.command);
+  };
+  const placeAt = (point: Point, scale: number): Placement | null => {
+    if (tool.kind !== "place") return null;
+    const hit = wallAt(project, point, px.snap / scale);
+    return hit && placement(project, tool.what, hit, tool.typed);
   };
 
   const planPoint = (event: PointerEvent): Point | null => {
@@ -68,7 +105,15 @@ export function PlanView({ project, execute }: { project: Project; execute: (com
     if (point === null || view === null) return;
     if (event.button === 0) {
       setCursor(point);
-      send({ type: "click", at: snapAt(point, view.scale) });
+      if (tool.kind === "wall") {
+        send(tool.wall, { type: "click", at: snapAt(point, view.scale) });
+        return;
+      }
+      const placed = placeAt(point, view.scale);
+      const command = placed && placeCommand(project, placed);
+      if (command === null) return;
+      execute(command);
+      setTool({ ...tool, typed: "" });
     } else if (event.button === 1 || event.button === 2) {
       event.preventDefault();
       event.currentTarget.setPointerCapture(event.pointerId);
@@ -91,49 +136,95 @@ export function PlanView({ project, execute }: { project: Project; execute: (com
     setPan(null);
   };
 
-  const snap = cursor !== null && view !== null ? snapAt(cursor, view.scale) : null;
+  const snap = wallTool !== null && cursor !== null && view !== null ? snapAt(cursor, view.scale) : null;
+  const placed = cursor !== null && view !== null ? placeAt(cursor, view.scale) : null;
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
-    if (event.key === "Escape") send({ type: "cancel" });
-    else if (tool.mode === "idle") return;
-    else if (/^[0-9]$/.test(event.key)) send({ type: "typeLength", text: tool.typed + event.key });
-    else if (event.key === "Backspace") send({ type: "typeLength", text: tool.typed.slice(0, -1) });
-    else if (event.key === "Enter" && snap !== null) send({ type: "commitLength", toward: snap.at });
+    const digit = /^[0-9]$/.test(event.key);
+    if (tool.kind === "place") {
+      if (event.key === "Escape") setTool(wallIdle);
+      else if (digit) setTool({ ...tool, typed: tool.typed + event.key });
+      else if (event.key === "Backspace") setTool({ ...tool, typed: tool.typed.slice(0, -1) });
+      else return;
+    } else if (event.key === "Escape") send(tool.wall, { type: "cancel" });
+    else if (tool.wall.mode === "idle") return;
+    else if (digit) send(tool.wall, { type: "typeLength", text: tool.wall.typed + event.key });
+    else if (event.key === "Backspace") send(tool.wall, { type: "typeLength", text: tool.wall.typed.slice(0, -1) });
+    else if (event.key === "Enter" && snap !== null) send(tool.wall, { type: "commitLength", toward: snap.at });
     else return;
     event.preventDefault();
   };
+  const choose = (next: PlanTool) => {
+    setTool(next);
+    app.current?.focus();
+  };
 
   return (
-    <div
-      tabIndex={0}
-      role="application"
-      aria-label="Planta 2D"
-      className="flex h-full min-h-0 flex-col bg-[#f7f7f5] outline-none focus:ring-2 focus:ring-blue-500 focus:ring-inset"
-      onKeyDown={onKeyDown}
-    >
-      <svg
-        ref={svg}
-        aria-label="Planta"
-        className="min-h-0 flex-1 cursor-crosshair touch-none select-none"
-        viewBox={view !== null && size !== null ? viewBox(view, size) : undefined}
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={endPan}
-        onPointerCancel={endPan}
-        onContextMenu={(event) => event.preventDefault()}
+    <div className="flex h-full min-h-0 flex-col">
+      <div role="group" aria-label="Ferramentas da planta" className="flex gap-1 border-b border-neutral-300 bg-white px-2 py-1.5">
+        {toolbar.map(({ label, tool: option }) => (
+          <button
+            key={label}
+            type="button"
+            aria-pressed={sameTool(tool, option)}
+            className="rounded border border-neutral-300 px-2.5 py-1 text-sm text-neutral-700 hover:bg-neutral-100 aria-pressed:border-neutral-800 aria-pressed:bg-neutral-800 aria-pressed:text-white"
+            onClick={() => choose(option)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <div
+        ref={app}
+        tabIndex={0}
+        role="application"
+        aria-label="Planta 2D"
+        className="flex min-h-0 flex-1 flex-col bg-[#f7f7f5] outline-none focus:ring-2 focus:ring-blue-500 focus:ring-inset"
+        onKeyDown={onKeyDown}
       >
-        {view !== null && size !== null && (
-          <PlanDrawing project={project} view={view} size={size} tool={tool} snap={snap} />
-        )}
-      </svg>
-      <p aria-live="polite" className="border-t border-neutral-300 bg-white px-3 py-1.5 text-sm text-neutral-700">
-        {hint(tool)}
-      </p>
+        <svg
+          ref={svg}
+          aria-label="Planta"
+          className="min-h-0 flex-1 cursor-crosshair touch-none select-none"
+          viewBox={view !== null && size !== null ? viewBox(view, size) : undefined}
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={endPan}
+          onPointerCancel={endPan}
+          onContextMenu={(event) => event.preventDefault()}
+        >
+          {view !== null && size !== null && (
+            <PlanDrawing project={project} view={view} size={size} wallTool={wallTool} snap={snap} placed={placed} />
+          )}
+        </svg>
+        <p aria-live="polite" className="border-t border-neutral-300 bg-white px-3 py-1.5 text-sm text-neutral-700">
+          {hint(project, tool, placed)}
+        </p>
+      </div>
     </div>
   );
 }
 
-function hint(tool: WallTool): string {
+const noun = (what: Placeable) => presets[what].label.toLowerCase();
+
+function problemText(project: Project, problem: PlacementProblem): string {
+  switch (problem.kind) {
+    case "no-room":
+      return "Não cabe nesta parede";
+    case "overlaps-opening":
+      return `Sobrepõe a ${noun(lookup(project.openings, problem.openingId).kind)}`;
+  }
+}
+
+function hint(project: Project, tool: PlanTool, placed: Placement | null): string {
+  if (tool.kind === "wall") return wallHint(tool.wall);
+  if (placed?.problem) return problemText(project, placed.problem);
+  const action = `pôr a ${noun(tool.what)}`;
+  if (tool.typed === "") return `Clique numa parede para ${action} · digite a largura (mm) · Esc volta à parede`;
+  return `Largura: ${tool.typed} mm · clique numa parede para ${action} · Esc volta à parede`;
+}
+
+function wallHint(tool: WallTool): string {
   if (tool.mode === "idle") return "Clique para começar uma parede";
   if (tool.typed === "") return "Clique o próximo canto ou digite o comprimento (mm) · Esc encerra";
   return `Comprimento: ${tool.typed} mm · Enter confirma · Esc encerra`;
@@ -141,9 +232,11 @@ function hint(tool: WallTool): string {
 
 const sy = (y: number) => -y;
 const points = (ps: Point[]) => ps.map((p) => `${p.x},${sy(p.y)}`).join(" ");
-const path = (segments: Segment[]) => segments.map(([p, q]) => `M${p.x} ${sy(p.y)}L${q.x} ${sy(q.y)}`).join("");
+const path = (lines: Point[][]) => lines.map((line) => line.map((p, i) => `${i === 0 ? "M" : "L"}${p.x} ${sy(p.y)}`).join("")).join("");
 
-function PlanDrawing({ project, view, size, tool, snap }: { project: Project; view: View; size: Size; tool: WallTool; snap: Snap | null }) {
+type DrawingProps = { project: Project; view: View; size: Size; wallTool: WallTool | null; snap: Snap | null; placed: Placement | null };
+
+function PlanDrawing({ project, view, size, wallTool, snap, placed }: DrawingProps) {
   const unit = 1 / view.scale;
   const centres = roomCentres(project);
   const dimensionStyle = (thickness: number) => ({
@@ -153,19 +246,26 @@ function PlanDrawing({ project, view, size, tool, snap }: { project: Project; vi
     textGap: px.textGap * unit,
   });
 
+  const roomOf = (wall: Wall) => centres.get(wall.a) ?? wallEnds(project, wall).a;
+
   const preview = (() => {
-    if (tool.mode !== "drawing" || snap === null) return null;
-    const start = tool.start.at;
-    const end = tool.typed === "" ? snap.at : (typedEnd(start, snap.at, tool.typed) ?? snap.at);
+    if (wallTool?.mode !== "drawing" || snap === null) return null;
+    const start = wallTool.start.at;
+    const end = wallTool.typed === "" ? snap.at : (typedEnd(start, snap.at, wallTool.typed) ?? snap.at);
     if (start.x === end.x && start.y === end.y) return { start, end, dim: null };
-    const centre = (tool.start.kind === "node" && centres.get(tool.start.node)) || start;
+    const centre = (wallTool.start.kind === "node" && centres.get(wallTool.start.node)) || start;
     const dim = dimension(start, end, centre, dimensionStyle(0));
-    return { start, end, dim: tool.typed === "" ? dim : { ...dim, label: tool.typed } };
+    return { start, end, dim: wallTool.typed === "" ? dim : { ...dim, label: wallTool.typed } };
   })();
 
   return (
     <>
       <Grid view={view} size={size} />
+      <g fill={colors.zone} fillOpacity={0.15} stroke={colors.zone} strokeWidth={px.stroke * unit}>
+        {Object.values(project.zones).map(
+          (zone) => zone.kind === "floor" && <polygon key={zone.id} data-zone-id={zone.id} data-kind="floor" points={points(zone.polygon)} />,
+        )}
+      </g>
       <g fill={colors.wall} stroke={colors.wall} strokeWidth={px.stroke * unit} strokeLinejoin="round">
         {Object.values(project.walls).map((wall) => {
           const { a, b } = wallEnds(project, wall);
@@ -180,6 +280,23 @@ function PlanDrawing({ project, view, size, tool, snap }: { project: Project; vi
           );
         })}
       </g>
+      {Object.values(project.openings).map((opening) => {
+        const wall = lookup(project.walls, opening.wallId);
+        return (
+          <g key={opening.id} data-opening-id={opening.id} data-kind={opening.kind} data-wall={wall.id} data-offset={opening.rect.offset} data-width={opening.rect.width}>
+            <OpeningMark project={project} wall={wall} kind={opening.kind} rect={opening.rect} room={roomOf(wall)} unit={unit} color={colors.wall} />
+          </g>
+        );
+      })}
+      {Object.values(project.zones).map((zone) => {
+        if (zone.kind !== "wall") return null;
+        const wall = lookup(project.walls, zone.wallId);
+        return (
+          <g key={zone.id} data-zone-id={zone.id} data-kind="wall" data-wall={wall.id} data-side={zone.side} data-offset={zone.rect.offset} data-width={zone.rect.width}>
+            <ZoneMark project={project} wall={wall} side={zone.side} rect={zone.rect} unit={unit} color={colors.zone} />
+          </g>
+        );
+      })}
       <g stroke={colors.dimension} fill={colors.dimension} strokeWidth={px.stroke * unit} fontSize={px.font * unit}>
         {Object.values(project.walls).map((wall) => {
           const { a, b } = wallEnds(project, wall);
@@ -187,7 +304,8 @@ function PlanDrawing({ project, view, size, tool, snap }: { project: Project; vi
           return <DimensionMark key={wall.id} id={wall.id} dim={dimension(a, b, centre, dimensionStyle(wall.thickness))} />;
         })}
       </g>
-      {snap !== null && <SnapMarker snap={snap} anchor={tool.mode === "drawing" ? tool.start.at : null} view={view} size={size} />}
+      {snap !== null && <SnapMarker snap={snap} anchor={wallTool?.mode === "drawing" ? wallTool.start.at : null} view={view} size={size} />}
+      {placed !== null && <PlacementPreview project={project} placed={placed} room={roomOf(lookup(project.walls, placed.wallId))} unit={unit} />}
       {preview !== null && (
         <g stroke={colors.preview} fill={colors.preview} strokeWidth={px.stroke * unit} fontSize={px.font * unit}>
           <line
@@ -202,6 +320,56 @@ function PlanDrawing({ project, view, size, tool, snap }: { project: Project; vi
         </g>
       )}
     </>
+  );
+}
+
+type MarkProps = { project: Project; wall: Wall; unit: number; color: string };
+
+function OpeningMark({ project, wall, kind, rect, room, unit, color }: MarkProps & { kind: Opening["kind"]; rect: Opening["rect"]; room: Point }) {
+  const symbol = openingSymbol(project, wall, kind, rect, room, unit);
+  return (
+    <>
+      <polygon points={points(symbol.cut)} fill={colors.background} />
+      <path d={path(symbol.lines)} fill="none" stroke={color} strokeWidth={px.stroke * unit} />
+    </>
+  );
+}
+
+function ZoneMark({ project, wall, side, rect, unit, color }: MarkProps & { side: WallSide; rect: WallRect }) {
+  return (
+    <polygon
+      points={points(zoneStrip(project, wall, side, rect, px.zoneDepth * unit))}
+      fill={color}
+      fillOpacity={0.35}
+      stroke={color}
+      strokeWidth={px.stroke * unit}
+    />
+  );
+}
+
+function PlacementPreview({ project, placed, room, unit }: { project: Project; placed: Placement; room: Point; unit: number }) {
+  const wall = lookup(project.walls, placed.wallId);
+  const color = placed.problem === null ? colors.preview : colors.problem;
+  const { offset, width } = placed.rect;
+  const at = alongWall(project, wall);
+  const half = wall.thickness / 2;
+  const dim = dimension(at(offset, 0), at(offset + width, 0), room, {
+    start: half + px.dimStart * unit,
+    offset: half + px.previewDimOffset * unit,
+    tick: px.tick * unit,
+    textGap: px.textGap * unit,
+  });
+  return (
+    <g data-preview={placed.what} data-problem={placed.problem?.kind}>
+      {placed.what === "zone" ? (
+        <ZoneMark project={project} wall={wall} side={placed.side} rect={placed.rect} unit={unit} color={color} />
+      ) : (
+        <OpeningMark project={project} wall={wall} kind={placed.what} rect={placed.rect} room={room} unit={unit} color={color} />
+      )}
+      <g stroke={color} fill={color} strokeWidth={px.stroke * unit} fontSize={px.font * unit}>
+        <DimensionMark id="preview" dim={{ ...dim, label: String(width) }} />
+      </g>
+    </g>
   );
 }
 

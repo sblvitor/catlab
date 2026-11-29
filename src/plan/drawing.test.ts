@@ -4,7 +4,7 @@ import { nodeId, wallId } from "../model/ids";
 import { lookup } from "../model/project";
 import { sampleProject } from "../model/sample";
 import { mm, vec2 } from "../model/units";
-import { dimension, roomCentres, wallFootprint } from "./drawing";
+import { dimension, openingSymbol, roomCentres, wallFootprint, zoneStrip } from "./drawing";
 
 const centre = { x: 2000, y: 1500 };
 const style = { start: 100, offset: 400, tick: 50, textGap: 80 };
@@ -17,6 +17,57 @@ describe("wallFootprint", () => {
       { x: 4075, y: -75 },
       { x: -75, y: -75 },
     ]);
+  });
+});
+
+describe("openingSymbol", () => {
+  const w1 = lookup(sampleProject.walls, wallId("w1"));
+  const span = { offset: 400, width: 800 };
+  const near = (p: { x: number; y: number }, x: number, y: number) => {
+    expect(p.x).toBeCloseTo(x);
+    expect(p.y).toBeCloseTo(y);
+  };
+
+  it("cuts the wall across its full thickness over the span", () => {
+    expect(openingSymbol(sampleProject, w1, "window", span, centre, 2).cut).toEqual([
+      { x: 400, y: 77 },
+      { x: 1200, y: 77 },
+      { x: 1200, y: -77 },
+      { x: 400, y: -77 },
+    ]);
+  });
+
+  it("swings a door leaf from its start toward the room, with an arc to the other jamb", () => {
+    const { lines } = openingSymbol(sampleProject, w1, "door", span, centre, 0);
+    const [leafFrom, leafTo] = lines[2];
+    near(leafFrom, 400, 75);
+    near(leafTo, 400, 875);
+    const arc = lines[3];
+    near(arc[0], 400, 875);
+    near(arc[arc.length - 1], 1200, 75);
+    for (const p of arc) expect(Math.hypot(p.x - 400, p.y - 75)).toBeCloseTo(800);
+
+    const outward = openingSymbol(sampleProject, w1, "door", span, { x: 2000, y: -1500 }, 0).lines[2][1];
+    near(outward, 400, -875);
+  });
+
+  it("draws a window as both faces and a glass line across the span", () => {
+    const { lines } = openingSymbol(sampleProject, w1, "window", span, centre, 0);
+    const across = lines.filter((line) => line[0].x === 400 && line[1].x === 1200).map((line) => line[0].y);
+    expect(across).toEqual([75, -75, 0]);
+  });
+});
+
+describe("zoneStrip", () => {
+  it("lies just outside the face on the zone's side", () => {
+    const w1 = lookup(sampleProject.walls, wallId("w1"));
+    expect(zoneStrip(sampleProject, w1, "left", { offset: 1000, width: 600 }, 50)).toEqual([
+      { x: 1000, y: 75 },
+      { x: 1600, y: 75 },
+      { x: 1600, y: 125 },
+      { x: 1000, y: 125 },
+    ]);
+    expect(zoneStrip(sampleProject, w1, "right", { offset: 1000, width: 600 }, 50)[2]).toEqual({ x: 1600, y: -125 });
   });
 });
 
