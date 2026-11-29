@@ -183,7 +183,6 @@ const planScreen = async (x, y) => {
 const planOnly = (snap) => ({ walls3d: snap.walls3d, plan: snap.plan });
 const shellOnly = ({ camera: _camera, pieces, ...snap }) => ({ ...snap, pieces: pieces.map(({ name, plan_mm, bottom_mm, warning, selected }) => ({ name, plan_mm, bottom_mm, warning, selected })) });
 const exactText = (text) => new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`);
-// Runs the app's own parser on a file's text, read-only, so a saved file is checked the way Abrir checks it.
 const parseInPage = (text) =>
   page.evaluate(async (t) => {
     const { parseProject } = await import("/src/model/projectFile.ts");
@@ -287,7 +286,6 @@ switch (command) {
     break;
   }
   case "tree-select": {
-    // tree-select <label>: clicks the row with exactly that label in the project tree
     const label = args.join(" ");
     const before = await settled();
     await page.locator('[aria-label="Projeto"] [data-slot="tree-label"]').filter({ hasText: exactText(label) }).click();
@@ -295,7 +293,6 @@ switch (command) {
     break;
   }
   case "prop-set": {
-    // prop-set <Label> <mm>: types a value into a properties field and presses Enter (one undo step)
     const [label, value] = args;
     const before = await settled();
     const input = page.getByLabel(`${label} (mm)`, { exact: true });
@@ -307,7 +304,6 @@ switch (command) {
     break;
   }
   case "prop-side": {
-    // prop-side <Esquerdo|Direito>: picks the side in the properties panel
     const label = args.join(" ");
     const before = await settled();
     await page.getByRole("radio", { name: label, exact: true }).click();
@@ -315,7 +311,6 @@ switch (command) {
     break;
   }
   case "button": {
-    // button <Label>: clicks a button by its exact name (toolbar: Desfazer, Refazer, Abrir, Salvar, Apagar seleção, Paleta; properties: Apagar)
     const label = args.join(" ");
     const before = await settled();
     await page.getByRole("button", { name: label, exact: true }).click();
@@ -323,7 +318,6 @@ switch (command) {
     break;
   }
   case "palette": {
-    // palette <query> [--key]: clicks Paleta (or presses Ctrl+K), types the query, and presses Enter on the best match.
     // In `vite` dev, Vite DevTools takes Ctrl+K for its own palette before the app sees it, so the default is the button.
     const query = args.filter((a) => a !== "--key").join(" ");
     const before = await settled();
@@ -339,7 +333,6 @@ switch (command) {
     break;
   }
   case "save": {
-    // save <file.json> [--key]: clicks Salvar (or presses Ctrl+S) and keeps the download under the evidence dir
     const name = args.find((a) => !a.startsWith("--")) ?? "catlab.json";
     const path = resolve(state.evidenceDir, name);
     mkdirSync(dirname(path), { recursive: true });
@@ -351,7 +344,6 @@ switch (command) {
     break;
   }
   case "open-file": {
-    // open-file <file.json> [--key]: clicks Abrir (or presses Ctrl+O) and picks the file in the file chooser
     const file = resolve(args.find((a) => !a.startsWith("--")));
     const before = await settled();
     await page.locator("canvas").hover({ position: { x: 5, y: 5 } }).catch(() => {});

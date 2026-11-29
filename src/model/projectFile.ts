@@ -87,7 +87,8 @@ function vec2(value: unknown, path: string): Vec2 {
   return { x: integer(...field(v, path, "x")), y: integer(...field(v, path, "y")) };
 }
 
-// The outer face of a mitred corner starts before node a, so things on a face can sit at a negative offset.
+const faceOffset = integer;
+
 function rect(value: unknown, path: string, offset: (value: unknown, path: string) => Mm): WallRect {
   const r = object(value, path);
   return {
@@ -174,7 +175,7 @@ function project(data: unknown, catalog: Catalog): Project {
           id,
           wallId: wallRef(...field(z, path, "wallId")),
           side: oneOf(...field(z, path, "side"), sides, "lado"),
-          rect: rect(...field(z, path, "rect"), integer),
+          rect: rect(...field(z, path, "rect"), faceOffset),
         };
     }
   });
@@ -191,7 +192,7 @@ function project(data: unknown, catalog: Catalog): Project {
       mount: {
         wallId: wallRef(...field(m, mountPath, "wallId")),
         side: oneOf(...field(m, mountPath, "side"), sides, "lado"),
-        offset: integer(...field(m, mountPath, "offset")),
+        offset: faceOffset(...field(m, mountPath, "offset")),
         elevation: nonNegative(...field(m, mountPath, "elevation")),
       },
     };
