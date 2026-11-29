@@ -1,7 +1,8 @@
 import type { Command } from "../model/commands";
 import { openingRect, rectsOverlap, usableSpan, wallDirection, wallEnds, wallLength } from "../model/geometry";
 import { freshIds, type OpeningId, type WallId, type ZoneId } from "../model/ids";
-import { lookup, type Project, type Wall, type WallRect, type WallSide } from "../model/project";
+import { lookup, type Opening, type Project, type Wall, type WallRect, type WallSide, type Zone } from "../model/project";
+import { insideSides } from "../model/room";
 import { mm, type Mm } from "../model/units";
 import type { Point } from "./view";
 import type { WallTool } from "./wallTool";
@@ -68,18 +69,27 @@ function overlap(project: Project, preset: Preset, wallId: WallId, rect: WallRec
   return other === undefined ? null : { kind: "overlaps-opening", openingId: other.id };
 }
 
-export function placeCommand(project: Project, placed: Placement): Command | null {
-  if (placed.problem !== null) return null;
+export function placedItem(project: Project, placed: Placement): Opening | Extract<Zone, { kind: "wall" }> {
   const { wallId, side, rect } = placed;
-  const [openingId] = freshIds<OpeningId>(project.openings, "o", 1);
+  const [id] = freshIds<OpeningId>(project.openings, "o", 1);
   switch (placed.what) {
     case "door":
-      return { type: "addOpening", opening: { id: openingId, wallId, kind: "door", rect: { offset: rect.offset, width: rect.width, height: rect.height } } };
+      return {
+        id,
+        wallId,
+        kind: "door",
+        rect: { offset: rect.offset, width: rect.width, height: rect.height },
+        swing: { side: insideSides(project)[wallId], hinge: "start" },
+      };
     case "window":
-      return { type: "addOpening", opening: { id: openingId, wallId, kind: "window", rect } };
-    case "zone": {
-      const [id] = freshIds<ZoneId>(project.zones, "z", 1);
-      return { type: "addZone", zone: { kind: "wall", id, wallId, side, rect } };
-    }
+      return { id, wallId, kind: "window", rect };
+    case "zone":
+      return { kind: "wall", id: freshIds<ZoneId>(project.zones, "z", 1)[0], wallId, side, rect };
   }
+}
+
+export function placeCommand(project: Project, placed: Placement): Command | null {
+  if (placed.problem !== null) return null;
+  const item = placedItem(project, placed);
+  return item.kind === "wall" ? { type: "addZone", zone: item } : { type: "addOpening", opening: item };
 }

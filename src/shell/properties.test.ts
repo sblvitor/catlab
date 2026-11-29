@@ -9,7 +9,7 @@ import type { Selection } from "./selection";
 
 const selections: [Selection, string, string[]][] = [
   [{ kind: "wall", id: wallId("w2") }, "Parede w2", ["Espessura", "Altura"]],
-  [{ kind: "opening", id: openingId("door") }, "Porta door", ["Offset", "Largura", "Altura"]],
+  [{ kind: "opening", id: openingId("door") }, "Porta door", ["Offset", "Largura", "Altura", "Abre para", "Dobradiça"]],
   [{ kind: "opening", id: openingId("window") }, "Janela window", ["Offset", "Largura", "Altura", "Peitoril"]],
   [{ kind: "zone", id: zoneId("radiator") }, "Zona radiator", ["Lado", "Offset", "Elevação", "Largura", "Altura"]],
   [{ kind: "piece", id: pieceId("shelf") }, "Peça shelf · Prateleira", ["Lado", "Offset", "Elevação"]],
@@ -32,7 +32,7 @@ describe("inspect", () => {
       const next =
         field.kind === "number"
           ? apply(sampleProject, field.command(mm(field.value + 10)))
-          : apply(sampleProject, field.command(field.value === "left" ? "right" : "left"));
+          : apply(sampleProject, field.command(field.options.find((o) => o.value !== field.value)!.value));
       const after = inspect(next, starterCatalog, selection)!.fields;
       after.forEach((changed, i) => {
         if (i !== index) expect(changed.value).toBe(fields[i].value);
@@ -41,6 +41,18 @@ describe("inspect", () => {
       const same = field.kind === "number" ? field.command(field.value) : field.command(field.value);
       expect(apply(sampleProject, same)).toBe(sampleProject);
     });
+  });
+
+  it("offers the door's swing side and hinge as two named options each", () => {
+    const fields = inspect(sampleProject, starterCatalog, { kind: "opening", id: openingId("door") })!.fields;
+    const choices = fields.flatMap((f) => (f.kind === "choice" ? [[f.label, f.value, f.options.map((o) => o.label)]] : []));
+    expect(choices).toEqual([
+      ["Abre para", "left", ["Esquerdo", "Direito"]],
+      ["Dobradiça", "start", ["Início", "Fim"]],
+    ]);
+    const hinge = fields[4];
+    if (hinge.kind !== "choice") throw new Error("hinge is a choice");
+    expect(apply(sampleProject, hinge.command("end")).openings[openingId("door")]).toMatchObject({ swing: { side: "left", hinge: "end" } });
   });
 
   it("sets the window sill through its field", () => {

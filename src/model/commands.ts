@@ -79,7 +79,7 @@ export function apply(project: Project, command: Command): Project {
       const { opening } = command;
       const stored = lookup(project.openings, opening.id);
       if (stored.wallId !== opening.wallId) throw new Error(`Opening ${opening.id} cannot move to wall ${opening.wallId}`);
-      if (stored.kind === opening.kind && sameFields(stored.rect, opening.rect)) return project;
+      if (sameOpening(stored, opening)) return project;
       return { ...project, openings: { ...project.openings, [opening.id]: opening } };
     }
     case "updateZone": {
@@ -118,6 +118,12 @@ function samePoint(a: Vec2, b: Vec2): boolean {
 function sameFields<T extends object>(a: T, b: T): boolean {
   const keys = Object.keys(a) as (keyof T)[];
   return keys.length === Object.keys(b).length && keys.every((key) => a[key] === b[key]);
+}
+
+function sameOpening(a: Opening, b: Opening): boolean {
+  if (a.kind === "door" && b.kind === "door") return sameFields(a.rect, b.rect) && sameFields(a.swing, b.swing);
+  if (a.kind === "window" && b.kind === "window") return sameFields(a.rect, b.rect);
+  return false;
 }
 
 function zoneWall(zone: Zone): WallId | null {

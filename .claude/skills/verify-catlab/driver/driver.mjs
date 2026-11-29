@@ -79,7 +79,12 @@ const inspect = () =>
     const plan = svg && {
       tool: document.querySelector('[aria-label="Ferramentas da planta"] [aria-pressed="true"]')?.textContent ?? null,
       walls: [...svg.querySelectorAll("[data-wall-id]")].map((el) => ({ id: el.dataset.wallId, from: pair(el.dataset.from), to: pair(el.dataset.to) })),
-      openings: [...svg.querySelectorAll("[data-opening-id]")].map((el) => ({ id: el.dataset.openingId, kind: el.dataset.kind, ...onWall(el) })),
+      openings: [...svg.querySelectorAll("[data-opening-id]")].map((el) => ({
+        id: el.dataset.openingId,
+        kind: el.dataset.kind,
+        ...onWall(el),
+        ...(el.dataset.swingSide && { swing: { side: el.dataset.swingSide, hinge: el.dataset.hinge } }),
+      })),
       zones: [...svg.querySelectorAll("[data-zone-id]")].map((el) =>
         el.dataset.kind === "wall" ? { id: el.dataset.zoneId, kind: "wall", side: el.dataset.side, ...onWall(el) } : { id: el.dataset.zoneId, kind: el.dataset.kind },
       ),

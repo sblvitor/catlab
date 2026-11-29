@@ -1,6 +1,6 @@
 import type { Catalog } from "./catalog";
 import type { NodeId, OpeningId, PieceId, PieceTypeId, WallId, ZoneId } from "./ids";
-import type { Node, Opening, Piece, Project, Wall, WallRect, WallSide, Zone } from "./project";
+import type { DoorHinge, DoorSwing, Node, Opening, Piece, Project, Wall, WallRect, WallSide, Zone } from "./project";
 import type { Mm, Vec2 } from "./units";
 
 export type ParseResult = { ok: true; project: Project } | { ok: false; error: string };
@@ -101,6 +101,13 @@ function rect(value: unknown, path: string, offset: (value: unknown, path: strin
 
 const sides: readonly WallSide[] = ["left", "right"];
 
+const hinges: readonly DoorHinge[] = ["start", "end"];
+
+function swing(value: unknown, path: string): DoorSwing {
+  const s = object(value, path);
+  return { side: oneOf(...field(s, path, "side"), sides, "lado"), hinge: oneOf(...field(s, path, "hinge"), hinges, "lado da dobradiça") };
+}
+
 function project(data: unknown, catalog: Catalog): Project {
   const root = object(data, "");
   if (root.version !== 1) fail("version", `versão ${JSON.stringify(root.version)} não suportada, esperava 1`);
@@ -153,6 +160,7 @@ function project(data: unknown, catalog: Catalog): Project {
             width: positive(...field(r, rectPath, "width")),
             height: positive(...field(r, rectPath, "height")),
           },
+          swing: swing(...field(o, path, "swing")),
         };
       }
       case "window":

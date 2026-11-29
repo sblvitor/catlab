@@ -6,7 +6,7 @@ import { insideSides } from "../model/room";
 import { mm } from "../model/units";
 import { alongWall, dimension, openingSymbol, wallFootprint, zoneStrip, type Dimension, type Segment } from "./drawing";
 import type { Selection } from "../shell/selection";
-import { placeCommand, placement, presets, wallAt, wallIdle, type Placeable, type Placement, type PlacementProblem, type PlanTool } from "./placeTool";
+import { placeCommand, placedItem, placement, presets, wallAt, wallIdle, type Placeable, type Placement, type PlacementProblem, type PlanTool } from "./placeTool";
 import { snapPoint, type Snap } from "./snap";
 import { fitView, panBy, toPlan, viewBox, zoomAt, type PlanView as View, type Point, type Size } from "./view";
 import { liveTool, typedEnd, wallToolStep, type WallTool, type WallToolEvent } from "./wallTool";
@@ -300,17 +300,11 @@ function PlanDrawing({ project, view, size, wallTool, snap, placed, selection }:
             data-wall={wall.id}
             data-offset={opening.rect.offset}
             data-width={opening.rect.width}
+            data-swing-side={opening.kind === "door" ? opening.swing.side : undefined}
+            data-hinge={opening.kind === "door" ? opening.swing.hinge : undefined}
             data-selected={selected("opening", opening.id) || undefined}
           >
-            <OpeningMark
-              project={project}
-              wall={wall}
-              kind={opening.kind}
-              rect={opening.rect}
-              swingSide={inside[wall.id]}
-              unit={unit}
-              color={selected("opening", opening.id) ? colors.preview : colors.wall}
-            />
+            <OpeningMark project={project} wall={wall} opening={opening} unit={unit} color={selected("opening", opening.id) ? colors.preview : colors.wall} />
           </g>
         );
       })}
@@ -359,8 +353,8 @@ function PlanDrawing({ project, view, size, wallTool, snap, placed, selection }:
 
 type MarkProps = { project: Project; wall: Wall; unit: number; color: string };
 
-function OpeningMark({ project, wall, kind, rect, swingSide, unit, color }: MarkProps & { kind: Opening["kind"]; rect: Opening["rect"]; swingSide: WallSide }) {
-  const symbol = openingSymbol(project, wall, kind, rect, swingSide, unit);
+function OpeningMark({ project, wall, opening, unit, color }: MarkProps & { opening: Opening }) {
+  const symbol = openingSymbol(project, wall, opening, unit);
   return (
     <>
       <polygon points={points(symbol.cut)} fill={colors.background} />
@@ -385,6 +379,7 @@ function PlacementPreview({ project, placed, inside, unit }: { project: Project;
   const wall = lookup(project.walls, placed.wallId);
   const color = placed.problem === null ? colors.preview : colors.problem;
   const { offset, width } = placed.rect;
+  const item = placedItem(project, placed);
   const at = alongWall(project, wall);
   const half = wall.thickness / 2;
   const dim = dimension(at(offset, 0), at(offset + width, 0), oppositeSide(inside), {
@@ -395,10 +390,10 @@ function PlacementPreview({ project, placed, inside, unit }: { project: Project;
   });
   return (
     <g data-preview={placed.what} data-problem={placed.problem?.kind}>
-      {placed.what === "zone" ? (
-        <ZoneMark project={project} wall={wall} side={placed.side} rect={placed.rect} unit={unit} color={color} />
+      {item.kind === "wall" ? (
+        <ZoneMark project={project} wall={wall} side={item.side} rect={item.rect} unit={unit} color={color} />
       ) : (
-        <OpeningMark project={project} wall={wall} kind={placed.what} rect={placed.rect} swingSide={inside} unit={unit} color={color} />
+        <OpeningMark project={project} wall={wall} opening={item} unit={unit} color={color} />
       )}
       <g stroke={color} fill={color} strokeWidth={px.stroke * unit} fontSize={px.font * unit}>
         <DimensionMark id="preview" dim={{ ...dim, label: String(width) }} />

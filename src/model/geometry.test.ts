@@ -111,13 +111,13 @@ describe("rectsOverlap", () => {
 
 describe("openingRect", () => {
   it("puts doors on the floor", () => {
-    const door: Opening = { id: openingId("d"), wallId: wallId("w1"), kind: "door", rect: { offset: mm(400), width: mm(800), height: mm(2100) } };
+    const door: Opening = { id: openingId("d"), wallId: wallId("w1"), kind: "door", rect: { offset: mm(400), width: mm(800), height: mm(2100) }, swing: { side: "left", hinge: "start" } };
     expect(openingRect(door)).toEqual(rect(400, 0, 800, 2100));
   });
 
   it("cannot represent a door with a sill", () => {
     // @ts-expect-error doors have no elevation
-    const door: Opening = { id: openingId("d"), wallId: wallId("w1"), kind: "door", rect: rect(400, 300, 800, 2100) };
+    const door: Opening = { id: openingId("d"), wallId: wallId("w1"), kind: "door", rect: rect(400, 300, 800, 2100), swing: { side: "left", hinge: "start" } };
     expect(door.kind).toBe("door");
   });
 });

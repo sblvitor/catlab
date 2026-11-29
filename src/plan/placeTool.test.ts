@@ -103,9 +103,17 @@ describe("placeCommand", () => {
     const command = placeCommand(sampleProject, place("door", 2000, 0));
     expect(command).toEqual({
       type: "addOpening",
-      opening: { id: "o1", wallId: "w1", kind: "door", rect: { offset: 1600, width: 800, height: 2100 } },
+      opening: { id: "o1", wallId: "w1", kind: "door", rect: { offset: 1600, width: 800, height: 2100 }, swing: { side: "left", hinge: "start" } },
     });
     expect(Object.keys(apply(sampleProject, command!).openings)).toContain("o1");
+  });
+
+  it("opens a new door into the room whichever face the cursor is on", () => {
+    const fromOutside = placeCommand(sampleProject, place("door", 2000, -60));
+    expect(fromOutside).toMatchObject({ opening: { swing: { side: "left", hinge: "start" } } });
+    const clockwise = { ...sampleProject, nodes: { ...sampleProject.nodes, n2: { id: nodeId("n2"), at: vec2(0, 3000) }, n4: { id: nodeId("n4"), at: vec2(4000, 0) } } };
+    const hit = wallAt(clockwise, { x: -20, y: 2000 }, 100)!;
+    expect(placeCommand(clockwise, placement(clockwise, "door", hit, ""))).toMatchObject({ opening: { wallId: "w1", swing: { side: "right" } } });
   });
 
   it("adds a window with its sill", () => {

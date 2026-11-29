@@ -23,32 +23,27 @@ export type OpeningSymbol = { cut: Point[]; lines: Point[][] };
 
 const arcSteps = 16;
 
-export function openingSymbol(
-  project: Pick<Project, "nodes">,
-  wall: Wall,
-  kind: Opening["kind"],
-  { offset, width }: Span,
-  swingSide: WallSide,
-  bleed: number,
-): OpeningSymbol {
+export function openingSymbol(project: Pick<Project, "nodes">, wall: Wall, opening: Opening, bleed: number): OpeningSymbol {
   const at = alongWall(project, wall);
   const half = wall.thickness / 2;
+  const { offset, width } = opening.rect;
   const end = offset + width;
   const cut = [at(offset, half + bleed), at(end, half + bleed), at(end, -half - bleed), at(offset, -half - bleed)];
   const jambs = [
     [at(offset, half), at(offset, -half)],
     [at(end, half), at(end, -half)],
   ];
-  switch (kind) {
+  switch (opening.kind) {
     case "window":
       return { cut, lines: [...jambs, [at(offset, half), at(end, half)], [at(offset, -half), at(end, -half)], [at(offset, 0), at(end, 0)]] };
     case "door": {
-      const s = sideSign(swingSide);
+      const s = sideSign(opening.swing.side);
+      const [hinge, toward] = opening.swing.hinge === "start" ? [offset, 1] : [end, -1];
       const arc = Array.from({ length: arcSteps + 1 }, (_, i) => {
         const angle = (i / arcSteps) * (Math.PI / 2);
-        return at(offset + width * Math.sin(angle), s * (half + width * Math.cos(angle)));
+        return at(hinge + toward * width * Math.sin(angle), s * (half + width * Math.cos(angle)));
       });
-      return { cut, lines: [...jambs, [at(offset, s * half), at(offset, s * (half + width))], arc] };
+      return { cut, lines: [...jambs, [at(hinge, s * half), at(hinge, s * (half + width))], arc] };
     }
   }
 }

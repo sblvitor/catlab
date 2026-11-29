@@ -28,7 +28,7 @@ const project: Project = {
       kind: "window",
       rect: { offset: mm(1000), elevation: mm(1000), width: mm(1000), height: mm(1000) },
     },
-    { id: openingId("door"), wallId: wall, kind: "door", rect: { offset: mm(3000), width: mm(800), height: mm(2100) } },
+    { id: openingId("door"), wallId: wall, kind: "door", rect: { offset: mm(3000), width: mm(800), height: mm(2100) }, swing: { side: "left", hinge: "start" } },
   ]),
   zones: byId([
     {
