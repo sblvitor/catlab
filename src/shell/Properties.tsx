@@ -6,6 +6,7 @@ import { useState } from "react";
 import type { Command } from "../model/commands";
 import type { WallSide } from "../model/project";
 import { mm, type Mm } from "../model/units";
+import { matchesKeys } from "./actions";
 import type { BoundField, Inspection } from "./properties";
 
 type Props = { inspection: Inspection | null; execute: (command: Command) => void; onDelete: () => void };
@@ -67,7 +68,14 @@ function MmField({ label, value, min, onCommit }: { label: string; value: Mm; mi
       >
         <NumberInputGroup>
           <NumberInputDecrement aria-label={`Diminuir ${label.toLowerCase()}`} />
-          <NumberInputControl />
+          <NumberInputControl
+            data-property-field
+            onKeyDown={(event) => {
+              if (draft === value || !matchesKeys("mod+z", event)) return;
+              event.preventDefault();
+              setDraft(value);
+            }}
+          />
           <NumberInputIncrement aria-label={`Aumentar ${label.toLowerCase()}`} />
         </NumberInputGroup>
       </NumberInput>

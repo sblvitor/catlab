@@ -116,6 +116,7 @@ const inspect = () =>
         ? {
             title: properties.querySelector("h2")?.textContent ?? null,
             fields: [...properties.querySelectorAll('[data-slot="field"]')].map((f) => ({ label: f.querySelector("label")?.textContent, value: fieldValue(f) })),
+            focused: document.activeElement?.closest('[data-slot="field"]')?.querySelector("label")?.textContent ?? null,
           }
         : null,
       toolbar: [...document.querySelectorAll('[aria-label="Barra de ferramentas"] [data-slot="toolbar-button"]')].map((b) => ({

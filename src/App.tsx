@@ -18,7 +18,7 @@ import { serializeProject } from "./model/projectFile";
 import { sampleProject } from "./model/sample";
 import { wallIdle, type PlanTool } from "./plan/placeTool";
 import { PlanView } from "./plan/PlanView";
-import { actionForKey, createActions, toolValue, type Action, type ActionContext } from "./shell/actions";
+import { actionForKey, createActions, toolValue, type Action, type ActionContext, type KeyScope } from "./shell/actions";
 import { openOutcome } from "./shell/openProject";
 import { Palette } from "./shell/Palette";
 import { Properties } from "./shell/Properties";
@@ -189,8 +189,8 @@ function useActionShortcuts(ctx: ActionContext) {
   });
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (isEditable(event.target)) return;
-      const action = actionForKey(actions, event);
+      if (event.defaultPrevented) return;
+      const action = actionForKey(actions, event, keyScope(event.target));
       if (action === undefined) return;
       event.preventDefault();
       if (action.disabled(latest.current) === null) action.run(latest.current);
@@ -200,8 +200,10 @@ function useActionShortcuts(ctx: ActionContext) {
   }, []);
 }
 
-function isEditable(target: EventTarget | null): boolean {
-  return target instanceof HTMLElement && (target.isContentEditable || target.closest("input, textarea") !== null);
+function keyScope(target: EventTarget | null): KeyScope {
+  if (!(target instanceof HTMLElement)) return "app";
+  if (target.closest("[data-property-field]") !== null) return "propertyField";
+  return target.isContentEditable || target.closest("input, textarea") !== null ? "textField" : "app";
 }
 
 function download(text: string, name: string) {

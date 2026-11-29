@@ -26,11 +26,14 @@ export type ActionContext = {
 
 export type ActionGroup = "Ferramentas" | "Editar" | "Arquivo" | "Ver" | "Adicionar";
 
+export type KeyScope = "app" | "propertyField" | "textField";
+
 export type Action = {
   id: string;
   label: string;
   group: ActionGroup;
   keys?: string[];
+  keysInPropertyField?: true;
   disabled(ctx: ActionContext): string | null;
   run(ctx: ActionContext): void;
 };
@@ -68,6 +71,7 @@ export function createActions(catalog: Catalog): Action[] {
       label: "Desfazer",
       group: "Editar",
       keys: ["mod+z"],
+      keysInPropertyField: true,
       disabled: (ctx) => (ctx.canUndo ? null : "Nada para desfazer"),
       run: (ctx) => ctx.undo(),
     },
@@ -76,6 +80,7 @@ export function createActions(catalog: Catalog): Action[] {
       label: "Refazer",
       group: "Editar",
       keys: ["mod+shift+z", "mod+y"],
+      keysInPropertyField: true,
       disabled: (ctx) => (ctx.canRedo ? null : "Nada para refazer"),
       run: (ctx) => ctx.redo(),
     },
@@ -111,6 +116,9 @@ export function matchesKeys(combo: string, event: KeyPress): boolean {
   );
 }
 
-export function actionForKey(actions: Action[], event: KeyPress): Action | undefined {
-  return actions.find((action) => action.keys?.some((combo) => matchesKeys(combo, event)));
+export function actionForKey(actions: Action[], event: KeyPress, scope: KeyScope = "app"): Action | undefined {
+  if (scope === "textField") return undefined;
+  return actions.find(
+    (action) => (scope === "app" || action.keysInPropertyField) && action.keys?.some((combo) => matchesKeys(combo, event)),
+  );
 }

@@ -29,5 +29,5 @@ Preconditions:
 ## Gotchas
 
 - Undo at the start of history is a no-op; `before` equals `after`.
-- Shortcuts are ignored while focus is in an `input`/`textarea`, such as a properties field or the palette search. Move focus out first (see `ui-shell.md`).
+- In a properties field, undo and redo still act on the project once the field has no uncommitted draft (see `ui-shell.md`). In other text fields, such as the palette search, shortcuts are ignored.
 - A reload (`$V reset`) clears history, and so does opening a file.

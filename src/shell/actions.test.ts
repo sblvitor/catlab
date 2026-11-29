@@ -99,4 +99,22 @@ describe("actions", () => {
   ])("maps %j to %s", (event, id) => {
     expect(actionForKey(actions, event)?.id).toBe(id);
   });
+
+  it.each<[KeyPress, string | undefined]>([
+    [press("z", { ctrlKey: true }), "undo"],
+    [press("Z", { ctrlKey: true, shiftKey: true }), "redo"],
+    [press("y", { ctrlKey: true }), "redo"],
+    [press("Delete"), undefined],
+    [press("s", { ctrlKey: true }), undefined],
+    [press("k", { ctrlKey: true }), undefined],
+    [press("f"), undefined],
+  ])("maps %j in a property field to %s", (event, id) => {
+    expect(actionForKey(actions, event, "propertyField")?.id).toBe(id);
+  });
+
+  it("leaves every key to other text fields", () => {
+    for (const event of [press("z", { ctrlKey: true }), press("y", { ctrlKey: true }), press("Delete"), press("f")]) {
+      expect(actionForKey(actions, event, "textField")).toBeUndefined();
+    }
+  });
 });

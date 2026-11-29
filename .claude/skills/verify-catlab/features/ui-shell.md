@@ -44,7 +44,7 @@ Preconditions:
 ## Gotchas
 
 - `palette` clicks the `Paleta` button by default; `--key` presses Ctrl+K.
-- Shortcuts are ignored while focus is in a text field. After `prop-set`, focus stays in the field, so move it (`tree-select`) before `key Control+z` or `key Delete`.
+- After `prop-set`, focus stays in the field (`properties.focused`). There, Ctrl+Z reverts a typed but uncommitted draft first, then Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y undo and redo the project. Other shortcuts, Delete included, are ignored in the field, so move focus (`tree-select`) before `key Delete`.
 - `tree-select` matches the row label exactly, including the `·` and the length: `$V tree-select Parede w3 · 4000 mm`.
 - A new piece goes on the wall's room-facing face. On `w1` and `w2` that face points away from the default camera, so add on `w3` or `w4` to see it, or orbit.
 - `save` checks the download with the app's own `parseProject` in the page; that is a read, not a mutation. `open-file` takes a path on this machine; keep files under the evidence dir.
