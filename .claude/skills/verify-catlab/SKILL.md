@@ -93,7 +93,7 @@ Changes in `plan_mm` and `bottom_mm` are the observable proof of a move. The off
 - `openings[]`: `{id, kind: "door"|"window", wall, offset, width}`, in model order.
 - `zones[]`: `{id, kind: "wall", side, wall, offset, width}` for wall zones, `{id, kind: "floor"}` for floor zones.
 - `preview`: `{what: "door"|"window"|"zone", problem}` while a place tool hovers a wall, else null. `problem` is null, `no-room` or `overlaps-opening`; with a problem the preview is red and a click does nothing.
-- `dimensions[]`: `{for, text}`, one per wall (`for` is the wall id) plus `for: "preview"` for the live dimension while drawing a wall or placing an item (its width).
+- `dimensions[]`: `{for, text, at}`, one per wall (`for` is the wall id, `at` is the label position in plan mm, so it shows which side of the wall the dimension sits on) plus `for: "preview"` for the live dimension while drawing a wall or placing an item (its width).
 - `status`: the status line text. `Clique para começar uma parede` means the wall tool is idle; `Clique o próximo canto…` means a wall is being drawn; `Comprimento: <n> mm…` shows the typed buffer. With a place tool it starts `Clique numa parede para pôr…`, `Largura: <n> mm…` with a typed width, or names the problem.
 - `focused`: true when the plan has keyboard focus, so `type` and `key Enter` reach it.
 - `selected`: ids of the walls, openings and zones drawn as selected.

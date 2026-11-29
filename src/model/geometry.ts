@@ -72,6 +72,10 @@ export function sideSign(side: WallSide): 1 | -1 {
   return side === "left" ? 1 : -1;
 }
 
+export function oppositeSide(side: WallSide): WallSide {
+  return side === "left" ? "right" : "left";
+}
+
 export type FaceExtent = { start: number; end: number };
 
 export function wallFaceExtents(project: Pick<Project, "nodes" | "walls">, wall: Wall): Record<WallSide, FaceExtent> {

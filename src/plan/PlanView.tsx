@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
-import type { Command } from "../model/commands";
-import { wallEnds } from "../model/geometry";
+import { apply, type Command } from "../model/commands";
+import { oppositeSide, wallEnds } from "../model/geometry";
 import { lookup, type Node, type Opening, type Project, type Wall, type WallRect, type WallSide } from "../model/project";
+import { insideSides } from "../model/room";
 import { mm } from "../model/units";
-import { alongWall, dimension, openingSymbol, roomCentres, wallFootprint, zoneStrip, type Dimension, type Segment } from "./drawing";
+import { alongWall, dimension, openingSymbol, wallFootprint, zoneStrip, type Dimension, type Segment } from "./drawing";
 import type { Selection } from "../shell/selection";
 import { placeCommand, placement, presets, wallAt, wallIdle, type Placeable, type Placement, type PlacementProblem, type PlanTool } from "./placeTool";
 import { snapPoint, type Snap } from "./snap";
@@ -236,7 +237,7 @@ type DrawingProps = {
 function PlanDrawing({ project, view, size, wallTool, snap, placed, selection }: DrawingProps) {
   const selected = (kind: NonNullable<Selection>["kind"], id: string) => selection?.kind === kind && selection.id === id;
   const unit = 1 / view.scale;
-  const centres = roomCentres(project);
+  const inside = insideSides(project);
   const dimensionStyle = (thickness: number) => ({
     start: thickness / 2 + px.dimStart * unit,
     offset: thickness / 2 + px.dimOffset * unit,
@@ -244,15 +245,14 @@ function PlanDrawing({ project, view, size, wallTool, snap, placed, selection }:
     textGap: px.textGap * unit,
   });
 
-  const roomOf = (wall: Wall) => centres.get(wall.a) ?? wallEnds(project, wall).a;
-
   const preview = (() => {
     if (wallTool?.mode !== "drawing" || snap === null) return null;
     const start = wallTool.start.at;
     const end = wallTool.typed === "" ? snap.at : (typedEnd(start, snap.at, wallTool.typed) ?? snap.at);
     if (start.x === end.x && start.y === end.y) return { start, end, dim: null };
-    const centre = (wallTool.start.kind === "node" && centres.get(wallTool.start.node)) || start;
-    const dim = dimension(start, end, centre, dimensionStyle(0));
+    const { command } = wallToolStep(project, wallTool, wallTool.typed === "" ? { type: "click", at: snap } : { type: "commitLength", toward: snap.at });
+    const outside = command?.type === "addWall" ? oppositeSide(insideSides(apply(project, command))[command.wallId]) : "right";
+    const dim = dimension(start, end, outside, dimensionStyle(0));
     return { start, end, dim: wallTool.typed === "" ? dim : { ...dim, label: wallTool.typed } };
   })();
 
@@ -307,7 +307,7 @@ function PlanDrawing({ project, view, size, wallTool, snap, placed, selection }:
               wall={wall}
               kind={opening.kind}
               rect={opening.rect}
-              room={roomOf(wall)}
+              swingSide={inside[wall.id]}
               unit={unit}
               color={selected("opening", opening.id) ? colors.preview : colors.wall}
             />
@@ -335,12 +335,11 @@ function PlanDrawing({ project, view, size, wallTool, snap, placed, selection }:
       <g stroke={colors.dimension} fill={colors.dimension} strokeWidth={px.stroke * unit} fontSize={px.font * unit}>
         {Object.values(project.walls).map((wall) => {
           const { a, b } = wallEnds(project, wall);
-          const centre = centres.get(wall.a) ?? a;
-          return <DimensionMark key={wall.id} id={wall.id} dim={dimension(a, b, centre, dimensionStyle(wall.thickness))} />;
+          return <DimensionMark key={wall.id} id={wall.id} dim={dimension(a, b, oppositeSide(inside[wall.id]), dimensionStyle(wall.thickness))} />;
         })}
       </g>
       {snap !== null && <SnapMarker snap={snap} anchor={wallTool?.mode === "drawing" ? wallTool.start.at : null} view={view} size={size} />}
-      {placed !== null && <PlacementPreview project={project} placed={placed} room={roomOf(lookup(project.walls, placed.wallId))} unit={unit} />}
+      {placed !== null && <PlacementPreview project={project} placed={placed} inside={inside[placed.wallId]} unit={unit} />}
       {preview !== null && (
         <g stroke={colors.preview} fill={colors.preview} strokeWidth={px.stroke * unit} fontSize={px.font * unit}>
           <line
@@ -360,8 +359,8 @@ function PlanDrawing({ project, view, size, wallTool, snap, placed, selection }:
 
 type MarkProps = { project: Project; wall: Wall; unit: number; color: string };
 
-function OpeningMark({ project, wall, kind, rect, room, unit, color }: MarkProps & { kind: Opening["kind"]; rect: Opening["rect"]; room: Point }) {
-  const symbol = openingSymbol(project, wall, kind, rect, room, unit);
+function OpeningMark({ project, wall, kind, rect, swingSide, unit, color }: MarkProps & { kind: Opening["kind"]; rect: Opening["rect"]; swingSide: WallSide }) {
+  const symbol = openingSymbol(project, wall, kind, rect, swingSide, unit);
   return (
     <>
       <polygon points={points(symbol.cut)} fill={colors.background} />
@@ -382,13 +381,13 @@ function ZoneMark({ project, wall, side, rect, unit, color }: MarkProps & { side
   );
 }
 
-function PlacementPreview({ project, placed, room, unit }: { project: Project; placed: Placement; room: Point; unit: number }) {
+function PlacementPreview({ project, placed, inside, unit }: { project: Project; placed: Placement; inside: WallSide; unit: number }) {
   const wall = lookup(project.walls, placed.wallId);
   const color = placed.problem === null ? colors.preview : colors.problem;
   const { offset, width } = placed.rect;
   const at = alongWall(project, wall);
   const half = wall.thickness / 2;
-  const dim = dimension(at(offset, 0), at(offset + width, 0), room, {
+  const dim = dimension(at(offset, 0), at(offset + width, 0), oppositeSide(inside), {
     start: half + px.dimStart * unit,
     offset: half + px.previewDimOffset * unit,
     tick: px.tick * unit,
@@ -399,7 +398,7 @@ function PlacementPreview({ project, placed, room, unit }: { project: Project; p
       {placed.what === "zone" ? (
         <ZoneMark project={project} wall={wall} side={placed.side} rect={placed.rect} unit={unit} color={color} />
       ) : (
-        <OpeningMark project={project} wall={wall} kind={placed.what} rect={placed.rect} room={room} unit={unit} color={color} />
+        <OpeningMark project={project} wall={wall} kind={placed.what} rect={placed.rect} swingSide={inside} unit={unit} color={color} />
       )}
       <g stroke={color} fill={color} strokeWidth={px.stroke * unit} fontSize={px.font * unit}>
         <DimensionMark id="preview" dim={{ ...dim, label: String(width) }} />

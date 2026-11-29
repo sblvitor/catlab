@@ -84,7 +84,11 @@ const inspect = () =>
         el.dataset.kind === "wall" ? { id: el.dataset.zoneId, kind: "wall", side: el.dataset.side, ...onWall(el) } : { id: el.dataset.zoneId, kind: el.dataset.kind },
       ),
       preview: preview ? { what: preview.dataset.preview, problem: preview.dataset.problem ?? null } : null,
-      dimensions: [...svg.querySelectorAll("[data-dimension-for]")].map((el) => ({ for: el.dataset.dimensionFor, text: el.textContent })),
+      dimensions: [...svg.querySelectorAll("[data-dimension-for]")].map((el) => ({
+        for: el.dataset.dimensionFor,
+        text: el.textContent,
+        at: [Math.round(Number(el.getAttribute("x"))), Math.round(-Number(el.getAttribute("y")))],
+      })),
       selected: [...svg.querySelectorAll("[data-selected]")].map((el) => el.dataset.wallId ?? el.dataset.openingId ?? el.dataset.zoneId),
       status: svg.parentElement.querySelector("[aria-live]")?.textContent ?? null,
       focused: document.activeElement === svg.parentElement,

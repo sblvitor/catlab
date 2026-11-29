@@ -40,6 +40,25 @@ describe("addPieceCommand", () => {
     expect(mountOf(addPieceCommand(tee, starterCatalog, prateleiraId, wallId("w1"), p))?.offset).toBe((75 + 3925 - 600) / 2);
   });
 
+  it("faces the inside of an L room, where the centre of its corners falls outside", () => {
+    const size = { thickness: mm(150), height: mm(2600) };
+    const corners = [vec2(4000, 0), vec2(4000, 1000), vec2(1000, 1000), vec2(1000, 4000), vec2(0, 4000)];
+    const empty: Project = { version: 1, nodes: {}, walls: {}, openings: {}, zones: {}, pieces: {} };
+    const commands: Command[] = [
+      ...corners.map((at, i): Command => ({
+        type: "addWall",
+        wallId: wallId(`w${i + 1}`),
+        from: i === 0 ? { at: vec2(0, 0), nodeId: nodeId("n0") } : { node: nodeId(`n${i}`) },
+        to: { at, nodeId: nodeId(`n${i + 1}`) },
+        ...size,
+      })),
+      { type: "addWall", wallId: wallId("w6"), from: { node: nodeId("n5") }, to: { node: nodeId("n0") }, ...size },
+    ];
+    const l = commands.reduce(apply, empty);
+    expect(mountOf(addPieceCommand(l, starterCatalog, nichoId, wallId("w3"), p))?.side).toBe("left");
+    expect(mountOf(addPieceCommand(l, starterCatalog, nichoId, wallId("w4"), p))?.side).toBe("left");
+  });
+
   it("clamps a piece that does not fit into the wall", () => {
     const short: Project = {
       version: 1,
