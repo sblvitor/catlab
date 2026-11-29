@@ -38,3 +38,4 @@ Preconditions:
 - A piece can't move to another wall or side by dragging (out of scope in `docs/ARCHITECTURE.md`).
 - `Ponte` is added from the palette (`$V palette Ponte` with a wall selected, see `ui-shell.md`); the steps above use the sample pieces.
 - Pressing a piece to drag it also selects it: the piece gets a blue outline (`selected: true`) and the properties panel shows it (see `ui-shell.md`).
+- Pieces drag only with `Selecionar`. With a creation tool a press on a piece starts nothing (`drag` exits 3 with `started: false`); press Escape until `tool` is `Selecionar`.

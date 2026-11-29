@@ -284,6 +284,22 @@ switch (command) {
     result = { action: { command, plan_mm: { x, y }, screen }, before: planOnly(before), after: planOnly(await settled()) };
     break;
   }
+  case "move":
+  case "click": {
+    // move|click <x> <y> [--h <mm>]: moves the mouse over the 3D view to the plan point (x, y) at height h (default 0), and clicks there
+    const [x, y] = args.map(Number);
+    const h = Number(flag("h", 0));
+    const before = await settled();
+    const screen = await screenOf(x, y, h);
+    const box = await page.locator("canvas").boundingBox();
+    if (screen.x < box.x || screen.x > box.x + box.width || screen.y < box.y || screen.y > box.y + box.height)
+      throw new Error(`plan point (${x}, ${y}) at ${h} mm is off the 3D view; zoom out first with zoom --delta 300`);
+    await page.mouse.move(screen.x, screen.y, { steps: 4 });
+    if (command === "click") await page.mouse.click(screen.x, screen.y);
+    result = { action: { command, plan_mm: { x, y }, h, screen }, before: shellOnly(before), after: shellOnly(await settled()) };
+    break;
+  }
+  case "tool":
   case "plan-tool": {
     const label = args.join(" ");
     const before = await settled();
@@ -395,18 +411,21 @@ switch (command) {
     break;
   }
   case "orbit": {
-    // orbit --dx <px> --dy <px>: left-drag on empty floor area to rotate the camera
+    // orbit --dx <px> --dy <px> [--middle]: left-drag (middle-drag with a creation tool) near the canvas corner to rotate the camera
     const dx = Number(flag("dx", 200));
     const dy = Number(flag("dy", 0));
-    const before = strip(await settled());
+    const button = args.includes("--middle") ? "middle" : "left";
+    const first = await settled();
+    const before = strip(first);
     const box = await page.locator("canvas").boundingBox();
     const start = { x: box.x + box.width - 60, y: box.y + box.height - 60 };
     await page.mouse.move(start.x, start.y);
-    await page.mouse.down();
+    await page.mouse.down({ button });
     // Many small steps keep the last pointer delta tiny, so OrbitControls damping adds little inertia.
     await page.mouse.move(start.x + dx, start.y + dy, { steps: Math.max(12, Math.ceil(Math.hypot(dx, dy) / 2)) });
-    await page.mouse.up();
-    result = { action: { command: "orbit", dx, dy }, before, after: strip(await settled()) };
+    await page.mouse.up({ button });
+    const last = await settled();
+    result = { action: { command: "orbit", dx, dy, button }, rotated: first.camera !== last.camera, before, after: strip(last) };
     break;
   }
   case "zoom": {

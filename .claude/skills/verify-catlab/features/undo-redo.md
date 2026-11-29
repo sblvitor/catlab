@@ -1,6 +1,6 @@
 # Undo and redo
 
-Every committed change to the project is one history step: a piece move, a wall drawn in the plan (see `draw-walls.md`), a door, window or zone placed, a property value, a piece added from the palette, and a delete. A change that leaves the project as it was adds no step. Ctrl+Z (Cmd+Z on macOS) undoes it, and Ctrl+Shift+Z or Ctrl+Y redoes it. Warnings follow the restored state. A cancelled drag (Escape) adds no step.
+Every committed change to the project is one history step: a piece move, a wall drawn in 3D or in the plan (see `draw-walls.md`), a door, window or zone placed, a property value, a piece added from the palette, and a delete. A change that leaves the project as it was adds no step. Ctrl+Z (Cmd+Z on macOS) undoes it, and Ctrl+Shift+Z or Ctrl+Y redoes it. Warnings follow the restored state. A cancelled drag (Escape) adds no step.
 
 ## Sub-features
 
@@ -11,7 +11,7 @@ Every committed change to the project is one history step: a piece move, a wall 
 
 ## How to get to it (user POV)
 
-- With focus anywhere on the page outside a text field, the 2D plan included, press the shortcut.
+- With focus anywhere on the page outside a text field, press the shortcut.
 
 ## Driving it with catlab-verify
 
