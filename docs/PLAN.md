@@ -18,9 +18,16 @@ Editor 3D de gatificação. O usuário desenha um cômodo (paredes, portas, jane
 - Uma sequência de paredes termina quando o fim cai num canto que já existia. É assim que clicar no primeiro canto fecha o cômodo. Um ponto livre na mesma posição de um canto reaproveita esse canto.
 - O comprimento digitado vai do último canto na direção do cursor já encaixado.
 - A ferramenta não cria duas paredes entre os mesmos dois cantos, nem parede de comprimento zero.
-- Os ids novos são o menor `n<k>` ou `w<k>` livre. Depois de desfazer, um id pode voltar a ser usado.
+- Os ids novos são o menor `n<k>`, `w<k>`, `o<k>` (aberturas) ou `z<k>` (zonas) livre. Depois de desfazer, um id pode voltar a ser usado.
 - Cada cota fica do lado de fora do seu cômodo, longe do centro dos cantos ligados àquela parede.
 - O 3D reenquadra a câmera quando a extensão das paredes muda.
+- A planta tem uma ferramenta por vez: parede, porta, janela ou zona impedida. Trocar de ferramenta descarta a parede em andamento, e Esc volta para a parede.
+- Pôr porta, janela ou zona é uma função pura (`src/plan/placeTool.ts`) que emite o `addOpening` ou o `addZone` existente. Uma tabela guarda o rótulo e o tamanho padrão de cada item: porta de 800 × 2100, janela de 1200 × 1200 com peitoril de 1000, e zona de 600 de largura na altura toda da parede.
+- O cursor acerta a parede cuja face está a até 10 px dele. O item fica centrado no cursor, em passos de 10 mm, e preso dentro da parede.
+- Porta e janela atravessam a parede, então ficam dentro das duas faces e longe dos cantos em meia-esquadria. A zona fica dentro da face do lado em que o cursor está.
+- A largura digitada, em milímetros inteiros, substitui a padrão até o próximo clique.
+- Não cabe item mais largo que a parede, nem porta ou janela sobre outra porta ou janela da mesma parede. A prévia fica vermelha e o clique não faz nada. Zonas podem sobrepor qualquer coisa.
+- A planta desenha as aberturas no estilo CAD: a parede aparece cortada no vão, a porta tem folha e arco abrindo para o centro do cômodo, e a janela tem as duas faces e a linha do vidro. A zona de parede é uma faixa vermelha do lado dela, e a zona de piso é um polígono vermelho translúcido.
 - Stack: React 19, Vite, Tailwind, ui-sdk (toolbar, resizable, number-input, tree, command), three com @react-three/fiber e drei, e Vitest.
 
 ## Etapas
@@ -32,8 +39,8 @@ Editor 3D de gatificação. O usuário desenha um cômodo (paredes, portas, jane
 | 2 | Visualizador 3D só de leitura do `sampleProject` (R3F, câmera ortográfica e orbital, `Edges`, parede montada em segmentos ao redor do vão, sem CSG) e histórico ligado ao React | feito |
 | 3 | Peças na parede sobre o cômodo fixo: arrastar na face (offset e elevação), avisos de colisão | feito |
 | 4 | Planta 2D: ferramenta de parede com snap (grid, cantos, 0°/90°), comprimento digitado e cotas | feito |
-| 5 | Portas, janelas e zonas impedidas pela interface | próxima |
-| 6 | Casca de UI com ui-sdk (toolbar, painéis, propriedades, árvore, paleta) e salvar/abrir JSON com parse na fronteira | |
+| 5 | Portas, janelas e zonas impedidas pela interface | feito |
+| 6 | Casca de UI com ui-sdk (toolbar, painéis, propriedades, árvore, paleta) e salvar/abrir JSON com parse na fronteira | próxima |
 
 Primeiro marco de produto: desenhar um retângulo de 4 × 3 m com snap, ver as cotas, ver o mesmo cômodo em 3D ao lado e desfazer com Ctrl+Z.
 
@@ -43,13 +50,17 @@ Primeiro marco de produto: desenhar um retângulo de 4 × 3 m com snap, ver as c
 - Qual lado da parede fica para dentro depende da orientação de y. No exemplo, os cantos estão em sentido anti-horário com y para cima, e o lado `left` aponta para dentro. A ferramenta de parede não corrige o sentido, então um cômodo desenhado no sentido horário fica com o lado `right` para dentro.
 - Os offsets ainda são medidos na linha central, mas as peças respeitam o fim da face nos cantos em meia-esquadria. Nos nós com três ou mais paredes a ponta fica reta, então uma peça ainda pode entrar numa parede que chega em T.
 - No 3D, os cantos levam meia-esquadria só nos nós com exatamente duas paredes. Nós com três ou mais paredes, ou com uma só, ficam com a ponta reta. Duas paredes a menos de 15° de ficarem retas ou de dobrarem sobre si também ficam com a ponta reta.
-- Uma abertura a menos de meia espessura de um canto em meia-esquadria fica com o batente torto. O `checkPlacement` pode avisar disso depois.
+- Uma abertura a menos de meia espessura de um canto em meia-esquadria fica com o batente torto. A ferramenta da planta não deixa isso acontecer, mas um comando direto ainda deixa. O `checkPlacement` pode avisar disso depois.
 - Os construtores de id não validam a entrada.
 - Arrastar uma peça encaixa em passos de 10 mm e para no fim da face em que está (canto incluído) e na altura da parede, então o arrasto nunca deixa a peça fora da parede.
 - Ainda não dá para trocar a peça de parede ou de lado arrastando.
 - Ainda não dá para adicionar peças pela interface. A paleta vem na etapa 6.
 - Não há junção em T. Clicar no meio de uma parede não a divide, e o novo canto fica solto em cima dela.
-- A planta ainda não mostra aberturas, zonas nem peças.
+- A planta ainda não mostra peças.
+- O peitoril e a altura da janela, a altura da porta e da zona e o lado para onde a porta abre só ficam editáveis com o painel de propriedades da etapa 6. A porta sempre abre para dentro, com a dobradiça no começo do vão.
+- Nada se apaga pela interface, só desfazendo.
+- Ainda não dá para desenhar zonas de piso.
+- Os botões de ferramenta são botões nativos até a toolbar do ui-sdk na etapa 6.
 - Refazer depois de um desfazer no meio de uma sequência retoma o desenho a partir do canto restaurado.
 - O comprimento digitado aceita só milímetros inteiros.
 - O lado da cota usa o centro dos cantos do cômodo, então pode cair do lado de dentro em cômodos côncavos, como um L.
