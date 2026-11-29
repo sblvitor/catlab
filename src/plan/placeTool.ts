@@ -45,7 +45,7 @@ export function wallAt(project: Pick<Project, "nodes" | "walls">, point: Point, 
   return nearest;
 }
 
-export type PlacementProblem = { kind: "no-room" } | { kind: "overlaps-opening"; openingId: OpeningId };
+export type PlacementProblem = { kind: "no-room" } | { kind: "taller-than-wall" } | { kind: "overlaps-opening"; openingId: OpeningId };
 
 export type Placement = { what: Placeable; wallId: WallId; side: WallSide; rect: WallRect; problem: PlacementProblem | null };
 
@@ -60,7 +60,9 @@ export function placement(project: Project, what: Placeable, hit: WallHit, typed
   const max = Math.floor(span.end - width);
   const offset = mm(Math.max(min, Math.min(Math.round((hit.along - width / 2) / 10) * 10, max)));
   const rect: WallRect = { offset, width, ...preset.vertical(wall) };
-  return { what, wallId: wall.id, side, rect, problem: max < min ? { kind: "no-room" } : overlap(project, preset, wall.id, rect) };
+  const problem: PlacementProblem | null =
+    max < min ? { kind: "no-room" } : rect.elevation + rect.height > wall.height ? { kind: "taller-than-wall" } : overlap(project, preset, wall.id, rect);
+  return { what, wallId: wall.id, side, rect, problem };
 }
 
 function overlap(project: Project, preset: Preset, wallId: WallId, rect: WallRect): PlacementProblem | null {

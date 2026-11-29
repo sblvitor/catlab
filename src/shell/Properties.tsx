@@ -42,10 +42,10 @@ function PropertyField({ field, execute }: { field: BoundField; execute: (comman
       </Field>
     );
   }
-  return <MmField label={field.label} value={field.value} min={field.min} onCommit={(value) => execute(field.command(value))} />;
+  return <MmField label={field.label} value={field.value} min={field.min} max={field.max} onCommit={(value) => execute(field.command(value))} />;
 }
 
-function MmField({ label, value, min, onCommit }: { label: string; value: Mm; min?: number; onCommit: (value: Mm) => void }) {
+function MmField({ label, value, min, max, onCommit }: { label: string; value: Mm; min?: number; max?: number; onCommit: (value: Mm) => void }) {
   const [draft, setDraft] = useState<number | null>(value);
   const [shown, setShown] = useState(value);
   if (shown !== value) {
@@ -63,6 +63,7 @@ function MmField({ label, value, min, onCommit }: { label: string; value: Mm; mi
           else onCommit(mm(Math.round(next)));
         }}
         min={min}
+        max={max}
         step={1}
         largeStep={100}
         format={{ useGrouping: false }}

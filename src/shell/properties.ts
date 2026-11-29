@@ -1,5 +1,6 @@
 import type { Catalog } from "../model/catalog";
 import type { Command } from "../model/commands";
+import { openingRect } from "../model/geometry";
 import { lookup, type DoorHinge, type Opening, type Piece, type Project, type Wall, type WallSide, type Zone } from "../model/project";
 import type { Mm } from "../model/units";
 import type { Selection } from "./selection";
@@ -8,11 +9,18 @@ import { openingLabel, zoneLabel } from "./tree";
 export type Option<V extends string = string> = { value: V; label: string };
 
 type Field<T> =
-  | { kind: "number"; label: string; min?: number; get: (item: T) => Mm; command: (item: T, value: Mm) => Command }
+  | {
+      kind: "number";
+      label: string;
+      min?: number;
+      max?: (item: T, project: Project) => number;
+      get: (item: T) => Mm;
+      command: (item: T, value: Mm) => Command;
+    }
   | { kind: "choice"; label: string; options: readonly Option[]; get: (item: T) => string; command: (item: T, value: string) => Command };
 
 export type BoundField =
-  | { kind: "number"; label: string; min?: number; value: Mm; command: (value: Mm) => Command }
+  | { kind: "number"; label: string; min?: number; max?: number; value: Mm; command: (value: Mm) => Command }
   | { kind: "choice"; label: string; options: readonly Option[]; value: string; command: (value: string) => Command };
 
 export type Inspection = { title: string; fields: BoundField[] };
@@ -56,15 +64,22 @@ const wallFields: Field<Wall>[] = [
   },
 ];
 
-const openingRect = (label: string, key: RectKey, min: number): Field<Opening> => ({
+const wallHeight = (project: Project, opening: Opening) => lookup(project.walls, opening.wallId).height;
+
+const openingField = (label: string, key: RectKey, min: number, max?: (o: Opening, project: Project) => number): Field<Opening> => ({
   kind: "number",
   label,
   min,
+  max,
   get: (o) => o.rect[key],
   command: (o, value) => ({ type: "updateOpening", opening: { ...o, rect: { ...o.rect, [key]: value } } as Opening }),
 });
 
-const openingFields: Field<Opening>[] = [openingRect("Offset", "offset", 0), openingRect("Largura", "width", 1), openingRect("Altura", "height", 1)];
+const openingFields: Field<Opening>[] = [
+  openingField("Offset", "offset", 0),
+  openingField("Largura", "width", 1),
+  openingField("Altura", "height", 1, (o, project) => wallHeight(project, o) - openingRect(o).elevation),
+];
 
 const swing = (d: Door, change: Partial<Door["swing"]>): Command => ({ type: "updateOpening", opening: { ...d, swing: { ...d.swing, ...change } } });
 
@@ -80,6 +95,7 @@ const windowFields: Field<Window>[] = [
     kind: "number",
     label: "Peitoril",
     min: 0,
+    max: (w, project) => wallHeight(project, w) - w.rect.height,
     get: (w) => w.rect.elevation,
     command: (w, elevation) => ({ type: "updateOpening", opening: { ...w, rect: { ...w.rect, elevation } } }),
   },
@@ -109,10 +125,17 @@ const pieceFields: Field<Piece>[] = [
   { kind: "number", label: "Elevação", min: 0, get: (p) => p.mount.elevation, command: (p, elevation) => move(p, { elevation }) },
 ];
 
-function bind<T>(fields: Field<T>[], item: T): BoundField[] {
+function bind<T>(fields: Field<T>[], item: T, project: Project): BoundField[] {
   return fields.map((f) =>
     f.kind === "number"
-      ? { kind: "number", label: f.label, min: f.min, value: f.get(item), command: (value: Mm) => f.command(item, value) }
+      ? {
+          kind: "number",
+          label: f.label,
+          min: f.min,
+          max: f.max && Math.max(f.min ?? -Infinity, f.max(item, project)),
+          value: f.get(item),
+          command: (value: Mm) => f.command(item, value),
+        }
       : { kind: "choice", label: f.label, options: f.options, value: f.get(item), command: (value: string) => f.command(item, value) },
   );
 }
@@ -122,18 +145,18 @@ export function inspect(project: Project, catalog: Catalog, selection: Selection
     case undefined:
       return null;
     case "wall":
-      return { title: `Parede ${selection.id}`, fields: bind(wallFields, project.walls[selection.id]) };
+      return { title: `Parede ${selection.id}`, fields: bind(wallFields, project.walls[selection.id], project) };
     case "opening": {
       const opening = project.openings[selection.id];
-      return { title: openingLabel(opening), fields: opening.kind === "window" ? bind(windowFields, opening) : bind(doorFields, opening) };
+      return { title: openingLabel(opening), fields: opening.kind === "window" ? bind(windowFields, opening, project) : bind(doorFields, opening, project) };
     }
     case "zone": {
       const zone = project.zones[selection.id];
-      return { title: zoneLabel(zone), fields: zone.kind === "wall" ? bind(wallZoneFields, zone) : [] };
+      return { title: zoneLabel(zone), fields: zone.kind === "wall" ? bind(wallZoneFields, zone, project) : [] };
     }
     case "piece": {
       const piece = project.pieces[selection.id];
-      return { title: `Peça ${piece.id} · ${lookup(catalog, piece.typeId).name}`, fields: bind(pieceFields, piece) };
+      return { title: `Peça ${piece.id} · ${lookup(catalog, piece.typeId).name}`, fields: bind(pieceFields, piece, project) };
     }
   }
 }

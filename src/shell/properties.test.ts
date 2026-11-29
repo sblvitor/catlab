@@ -55,6 +55,23 @@ describe("inspect", () => {
     expect(apply(sampleProject, hinge.command("end")).openings[openingId("door")]).toMatchObject({ swing: { side: "left", hinge: "end" } });
   });
 
+  it("caps door and window heights and the sill at the wall height", () => {
+    const maxima = (selection: Selection, project = sampleProject) =>
+      inspect(project, starterCatalog, selection)!.fields.flatMap((f) => (f.kind === "number" && f.max !== undefined ? [[f.label, f.max]] : []));
+    expect(maxima({ kind: "opening", id: openingId("door") })).toEqual([["Altura", 2600]]);
+    expect(maxima({ kind: "opening", id: openingId("window") })).toEqual([
+      ["Altura", 2600 - 1000],
+      ["Peitoril", 2600 - 1200],
+    ]);
+    const low = apply(sampleProject, { type: "resizeWall", wallId: wallId("w3"), thickness: mm(150), height: mm(2000) });
+    expect(maxima({ kind: "opening", id: openingId("window") }, low)).toEqual([
+      ["Altura", 1000],
+      ["Peitoril", 800],
+    ]);
+    expect(maxima({ kind: "wall", id: wallId("w1") })).toEqual([]);
+    expect(maxima({ kind: "piece", id: pieceId("shelf") })).toEqual([]);
+  });
+
   it("sets the window sill through its field", () => {
     const sill = inspect(sampleProject, starterCatalog, { kind: "opening", id: openingId("window") })!.fields[3];
     if (sill.kind !== "number") throw new Error("sill is numeric");

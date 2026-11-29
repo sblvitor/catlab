@@ -201,6 +201,8 @@ function problemText(project: Project, problem: PlacementProblem): string {
   switch (problem.kind) {
     case "no-room":
       return "Não cabe nesta parede";
+    case "taller-than-wall":
+      return "Mais alta que a parede";
     case "overlaps-opening":
       return `Sobrepõe a ${noun(lookup(project.openings, problem.openingId).kind)}`;
   }

@@ -75,6 +75,17 @@ describe("placement", () => {
     expect(place("window", 2000, 0, "99999999999999999").problem).toEqual({ kind: "no-room" });
   });
 
+  it("refuses a door or window taller than the wall, but not a zone", () => {
+    const lowered = (height: number) => apply(sampleProject, { type: "resizeWall", wallId: wallId("w1"), thickness: mm(150), height: mm(height) });
+    const on = (height: number, what: Placeable) => placement(lowered(height), what, at(2000, 0), "").problem;
+    expect(on(2100, "door")).toBeNull();
+    expect(on(2099, "door")).toEqual({ kind: "taller-than-wall" });
+    expect(on(2200, "window")).toBeNull();
+    expect(on(2199, "window")).toEqual({ kind: "taller-than-wall" });
+    expect(on(1000, "zone")).toBeNull();
+    expect(placeCommand(lowered(2099), placement(lowered(2099), "door", at(2000, 0), ""))).toBeNull();
+  });
+
   it("refuses an opening over another opening on the same wall", () => {
     expect(place("window", 1000, 0).problem).toEqual({ kind: "overlaps-opening", openingId: openingId("door") });
     expect(place("door", 1500, 0).problem).toEqual({ kind: "overlaps-opening", openingId: openingId("door") });
