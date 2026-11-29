@@ -1,0 +1,51 @@
+# UI shell: toolbar, tree, properties, palette, save and open
+
+A toolbar runs across the top: the plan tools (`Parede`, `Porta`, `Janela`, `Zona impedida`, one pressed at a time), then `Desfazer`, `Refazer`, `Abrir`, `Salvar`, `Apagar seleção` and `Paleta`. Below it, a resizable sidebar holds the project tree (each wall, with its doors, windows, zones and pieces under it) above the properties of the selected item, then the 2D plan and the 3D view. Selecting a tree row, or pressing on a piece in 3D, selects that item: the tree row is highlighted, the plan draws a selected wall, door, window or zone in blue, and the 3D view outlines a selected piece in blue. The properties panel edits the selected item's sizes and offsets in millimetres and its side, one undo step per committed value, and its `Apagar` button (or the Delete key) deletes it. The command palette lists every action, including `Adicionar <peça>` for each catalog piece, which puts the piece on the room-facing face of the selected wall (or the wall of the selected item), centred, 1200 mm up, and selects it. `Salvar` (Ctrl+S) downloads the project as `catlab.json`; `Abrir` (Ctrl+O) reads such a file back, and a file that fails validation shows an error toast and leaves the current project alone.
+
+## Sub-features
+
+- `toolbar-tools` switches the plan tool; the pressed toggle is `plan.tool`, and the plan gets keyboard focus.
+- `toolbar-history` runs undo and redo; each button is disabled (`toolbar[].disabled`) when there is nothing to do.
+- `tree` lists walls as `Parede <id> · <length> mm`, their items as `Porta <id>`, `Janela <id>`, `Zona <id>` or `<Peça> <id>`, and floor zones under `Zonas de piso`.
+- `select-tree` selects from the tree; `select-3d` selects a piece by pressing on it in 3D. A selection whose item disappears (delete, undo, open) is dropped.
+- `properties` shows the title (`Janela window`, `Peça p1 · Prateleira`) and fields: wall `Espessura`, `Altura`; door `Offset`, `Largura`, `Altura`; window the same plus `Peitoril`; wall zone `Lado`, `Offset`, `Elevação`, `Largura`, `Altura`; piece `Lado`, `Offset`, `Elevação`.
+- `properties-undo` makes each committed value one step that Ctrl+Z undoes.
+- `delete` removes the selection with the Delete key, `Apagar seleção` or the properties `Apagar` button; undo brings it back, selected again.
+- `palette-add` adds a piece from the palette on the selected wall and selects it.
+- `save` downloads `catlab.json`, which the app's own parser accepts.
+- `open` replaces the project with a saved file, clears history and the selection, and refits both views.
+- `open-invalid` shows a toast `Não foi possível abrir <file>` with the path and reason, such as `walls.w2.a: canto n9 não existe`, and keeps the project.
+
+## How to get to it (user POV)
+
+- Click a tool in the toolbar, or a row in the tree on the left.
+- Type a value in a properties field and press Enter or leave the field.
+- Press Delete, or click `Apagar`, with focus outside a text field.
+- Click `Paleta` (or Ctrl+K in a build), type `Prateleira`, press Enter.
+- Click `Salvar` or press Ctrl+S; click `Abrir` or press Ctrl+O and pick a `.json` file.
+
+## Driving it with catlab-verify
+
+Preconditions:
+
+- Baseline from `features/README.md`, freshly `$V reset`. `tree` has 9 rows, nothing is `selected`, `properties` is null, and `toolbar` shows `Desfazer` and `Refazer` disabled.
+- Commands that read the shell print `before` and `after` with `tree`, `properties`, `toolbar`, `toasts`, `plan` (including `plan.selected`) and `pieces[].selected`.
+
+- **Tools from the toolbar.** Run `$V plan-tool Janela`. `after.plan.tool` is `Janela` and `plan.focused` is true. Run `$V plan-tool Parede`, `$V plan-click 4000 0`, then `$V plan-click 4000 -1500`. `plan.walls` gains `w5` from `[4000, 0]` to `[4000, -1500]` and `walls3d` is `5`. Run `$V shot ui-shell/wall.png`, then `$V reset`.
+- **Select the window.** Run `$V tree-select Janela window`. The `Janela window` row is `selected`, `plan.selected` is `["window"]`, and `properties` is `{title: "Janela window", fields: [Offset 1500, Largura 1200, Altura 1200, Peitoril 1000]}`. Run `$V shot ui-shell/window-selected.png` (blue window in the plan).
+- **Change the sill.** Run `$V prop-set Peitoril 700`. The `Peitoril (mm)` field reads `700` and `Desfazer` is enabled. Run `$V shot ui-shell/sill-700.png`: the window in the back wall in 3D starts lower than in `window-selected.png`.
+- **Undo the sill.** Run `$V tree-select Janela window` (moves focus out of the field), then `$V key Control+z`. `Peitoril (mm)` reads `1000`, `Desfazer` is disabled and `Refazer` enabled. Run `$V shot ui-shell/sill-undo.png`.
+- **Add a shelf from the palette.** Run `$V tree-select Parede w3 · 4000 mm`, then `$V palette Prateleira`. `action.highlighted` is `Adicionar Prateleira`. `after.pieces` gains `Prateleira#2` at `plan_mm {x: 2000, y: 2800}`, `bottom_mm 1200`, `selected: true`; the tree has a selected `Prateleira p1` row; `properties.title` is `Peça p1 · Prateleira`; `warnings` adds `Prateleira sobrepõe a janela`. Run `$V shot ui-shell/palette-added.png` (blue-outlined shelf under the window).
+- **Delete and undo.** Run `$V key Delete`. `Prateleira#2` and the `Prateleira p1` row are gone and `properties` is null. Run `$V key Control+z`. The shelf is back, selected, and the properties show it again. Run `$V shot ui-shell/delete-undo.png`.
+- **Save.** Run `$V save ui-shell/saved.json`. `suggested` is `catlab.json` and `parsed` is `{ok: true, walls: 4, pieces: 3}`. `$V save ui-shell/saved-key.json --key` does the same through Ctrl+S.
+- **Open it.** Run `$V reset` (2 pieces), then `$V open-file <evidence>/ui-shell/saved.json`. `after.pieces` has `Prateleira#2` again at `{x: 2000, y: 2800}`, the tree has 10 rows, and `Desfazer` is disabled (fresh history). Run `$V shot ui-shell/opened.png`.
+- **Open a broken file.** Write a copy with `w2`'s `a` changed to `n9`, for example `sed 's/"a": "n2"/"a": "n9"/' saved.json > broken.json`. Run `$V open-file <evidence>/ui-shell/broken.json --key`. `after.toasts` is `["Não foi possível abrir broken.jsonwalls.w2.a: canto n9 não existe"]` and `pieces`, `tree` and `plan.walls` equal `before`. Run `$V shot ui-shell/open-broken.png`.
+
+## Gotchas
+
+- In `vite` dev, Vite DevTools binds Ctrl+K to its own palette in a capture listener on `window`, so the app never sees it. `palette` clicks the `Paleta` button by default; `--key` presses Ctrl+K, which only reaches the app without DevTools.
+- Shortcuts are ignored while focus is in a text field. After `prop-set`, focus stays in the field, so move it (`tree-select`) before `key Control+z` or `key Delete`.
+- `tree-select` matches the row label exactly, including the `·` and the length: `$V tree-select Parede w3 · 4000 mm`.
+- A new piece goes on the wall's room-facing face. On `w1` and `w2` that face points away from the default camera, so add on `w3` or `w4` to see it, or orbit.
+- `save` checks the download with the app's own `parseProject` in the page; that is a read, not a mutation. `open-file` takes a path on this machine; keep files under the evidence dir.
+- The 3D view is the right third of the window now, so the default camera frames the room smaller than before the shell.

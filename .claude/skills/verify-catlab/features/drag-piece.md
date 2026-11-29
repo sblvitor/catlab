@@ -24,7 +24,7 @@ Preconditions:
 - `$V state` shows `Nicho.grabbable: true`.
 
 - **Drag along.** Drag Nicho 500 mm along its wall. Run `$V drag Nicho --along -500`. The output has `started: true`, `during.cursor` is `cursor-grabbing`, and `after` Nicho is at `plan_mm.x 1800` with `bottom_mm 1800`. Moving −500 along `wallDir (-1,0)` is +500 in plan x.
-- **Drag up and along on the other piece.** Run `$V reset`, then `$V orbit --dx -150` to expose the shelf, then `$V drag Prateleira --along 500 --up 300`. The output has `started: true`, and `after` Prateleira is at `plan_mm.y 1200` (from 1700) with `bottom_mm 1500` (from 1200).
+- **Drag up and along on the other piece.** Run `$V reset`, then `$V orbit --dx -80` to expose the shelf, then `$V drag Prateleira --along 500 --up 300`. The output has `started: true`, and `after` Prateleira is at `plan_mm.y 1200` (from 1700) with `bottom_mm 1500` (from 1200).
 - **Clamp.** Run `$V reset`, then `$V drag Nicho --along 5000 --up 5000`. `after` Nicho is at `plan_mm.x 275`: the inner face of `w4` is x=75, plus half of the 400 mm width. `bottom_mm` is `2300`, the 2600 mm wall height minus the 300 mm piece height. The piece stays on the wall.
 - **Cancel.** From the clamped state, run `$V drag Nicho --along -1500 --escape`. `during` shows Nicho moved, and `after` shows it back at `plan_mm.x 275`, `bottom_mm 2300`.
 - **Proof.** After each step, run `$V shot drag-piece/<step>.png`. The `drag` JSON in `actions.jsonl` holds `before`, `during`, and `after` for each action.
@@ -36,4 +36,5 @@ Preconditions:
 - `drag` refuses a non-grabbable piece unless you pass `--force`. Use `--force` only to demonstrate a failure.
 - Snapping is 10 mm. Assert exact values only for moves that are multiples of 10 and well inside the face.
 - A piece can't move to another wall or side by dragging (open item in `docs/PLAN.md`).
-- There is no UI to add pieces yet, so `Ponte` (in the catalog) can't be verified until the palette lands (stage 6).
+- `Ponte` is added from the palette (`$V palette Ponte` with a wall selected, see `ui-shell.md`); the steps above use the sample pieces.
+- Pressing a piece to drag it also selects it: the piece gets a blue outline (`selected: true`) and the properties panel shows it (see `ui-shell.md`).

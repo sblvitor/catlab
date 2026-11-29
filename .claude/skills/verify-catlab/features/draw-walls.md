@@ -1,6 +1,6 @@
 # Draw walls in the plan
 
-The left half of the page is a 2D plan of the room. The user clicks to place the first corner, then clicks each next corner, and a wall appears between consecutive corners. Clicks snap to an existing corner, then to the horizontal or vertical line through the last corner, then to a 100 mm grid. Instead of clicking, the user can type a length in millimetres and press Enter to draw a wall of that length toward the cursor. Every wall shows its length as a dimension outside the room. Clicking an existing corner, such as the first one, ends the chain. Each wall is one undo step, and the same walls appear in the 3D view on the right.
+The middle of the page is a 2D plan of the room. The user clicks to place the first corner, then clicks each next corner, and a wall appears between consecutive corners. Clicks snap to an existing corner, then to the horizontal or vertical line through the last corner, then to a 100 mm grid. Instead of clicking, the user can type a length in millimetres and press Enter to draw a wall of that length toward the cursor. Every wall shows its length as a dimension outside the room. Clicking an existing corner, such as the first one, ends the chain. Each wall is one undo step, and the same walls appear in the 3D view on the right.
 
 ## Sub-features
 
@@ -20,7 +20,7 @@ The left half of the page is a 2D plan of the room. The user clicks to place the
 
 ## How to get to it (user POV)
 
-- Click anywhere in the plan (left half) to start; this also gives the plan keyboard focus (blue ring).
+- Click anywhere in the plan (middle) to start; this also gives the plan keyboard focus (blue ring).
 - Click the next corners. Click the first corner to close the room.
 - Or, with a wall started, type digits and press Enter. Press Escape to stop.
 - Scroll to zoom, right-drag to pan. Ctrl+Z / Ctrl+Y undo and redo.
