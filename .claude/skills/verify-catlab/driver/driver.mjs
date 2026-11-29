@@ -97,9 +97,10 @@ const inspect = () =>
       return f.querySelector('[role="radio"][aria-checked="true"]')?.textContent ?? null;
     };
     return {
-      ready: pieces.length > 0 && svg?.hasAttribute("viewBox") === true,
+      ready: svg?.hasAttribute("viewBox") === true && walls3d === plan.walls.length,
       title: document.title,
       cursor: canvas.closest(".relative")?.className.match(/cursor-[\w-]+/)?.[0] ?? null,
+      zoom3d: +s.camera.zoom.toFixed(3),
       camera: s.camera.matrixWorld.elements.concat(s.camera.zoom).map((n) => +n.toFixed(5)).join(","),
       warnings: list ? [...list.querySelectorAll("li")].map((li) => li.textContent) : [],
       walls3d,

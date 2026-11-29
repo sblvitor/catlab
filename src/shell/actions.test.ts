@@ -24,6 +24,7 @@ function context(selection: Selection = null, history = { canUndo: false, canRed
     save: vi.fn(),
     open: vi.fn(),
     openPalette: vi.fn(),
+    fitView: vi.fn(),
   };
 }
 
@@ -42,6 +43,7 @@ describe("actions", () => {
       "Paleta de comandos",
       "Abrir",
       "Salvar",
+      "Enquadrar",
       "Adicionar Prateleira",
       "Adicionar Nicho",
       "Adicionar Ponte",
@@ -89,6 +91,8 @@ describe("actions", () => {
     [press("o", { ctrlKey: true }), "open"],
     [press("k", { ctrlKey: true }), "palette"],
     [press("Delete"), "delete"],
+    [press("f"), "fit"],
+    [press("f", { ctrlKey: true }), undefined],
     [press("z"), undefined],
     [press("z", { ctrlKey: true, altKey: true }), undefined],
     [press("Delete", { ctrlKey: true }), undefined],

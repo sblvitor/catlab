@@ -31,7 +31,7 @@ eval "$($V up)"        # prints `export CATLAB_RUN=<id>`; eval it so later comma
 - Installs repo deps if `node_modules` is missing, and the driver's own `playwright-core` (in `driver/node_modules`, gitignored).
 - Starts Vite on a free 127.0.0.1 port with `--strictPort --bypass-lock`. Vite 8 refuses a second dev server per project otherwise, and the user often has their own `pnpm dev` on :5173. Never drive that one.
 - Starts a headless Chromium (newest in `~/.cache/ms-playwright`, or `$CATLAB_CHROME`) with SwiftShader WebGL, its own profile, and a free CDP port.
-- Loads the app and waits until it is usable: the plan has fitted its view, the R3F scene contains the pieces, and the camera has stopped moving. drei `<Bounds>` animates the initial fit, and again whenever the walls' extent changes.
+- Loads the app and waits until it is usable: the plan has fitted its view, the R3F scene has a wall mesh for each plan wall, and the camera has stopped moving. drei `<Bounds>` animates the initial fit, and again when the first wall appears in an empty project or on Enquadrar (`f`).
 
 It prints `ready: <url> (evidence: <dir>)` on stderr. If startup fails, it kills what it started and exits non-zero. Each run is fully isolated (own port, browser, profile, in-memory state), so parallel runs are safe.
 
@@ -53,7 +53,7 @@ Every command prints JSON and appends `{at, command, args, result}` to `<evidenc
 
 | Command | What the user does | Output |
 |---|---|---|
-| `$V state` | looks at the screen | `{ready, title, cursor, warnings[], walls3d, plan, tree, properties, toolbar, palette, alert, toasts, pieces[]}` |
+| `$V state` | looks at the screen | `{ready, title, cursor, zoom3d, warnings[], walls3d, plan, tree, properties, toolbar, palette, alert, toasts, pieces[]}` |
 | `$V plan-move <x> <y>` | moves the mouse over the plan to plan point (x, y) in mm | `{action, before, after}` with `walls3d` and `plan` only |
 | `$V plan-click <x> <y>` | moves there and left-clicks (places a corner, or a door/window/zone with a place tool; focuses the plan) | same |
 | `$V plan-tool <Label>` | clicks the tool toggle with that label in the toolbar (`Parede`, `Porta`, `Janela`, `Zona impedida`; focuses the plan) | same |
@@ -108,7 +108,7 @@ The shell fields come from the DOM:
 - `toasts[]`: the text of each toast, title and description run together.
 - `pieces[].selected`: true when the piece has the blue selection outline.
 
-`walls3d` counts the wall meshes in the R3F scene, which is the 3D side of the same proof.
+`walls3d` counts the wall meshes in the R3F scene, which is the 3D side of the same proof. `zoom3d` is the 3D camera zoom, which changes on a refit or a wheel zoom.
 
 `plan-move`/`plan-click` map plan millimetres to the screen through the plan SVG's own `getScreenCTM()` (y negated) and refuse a point outside the plan with a hint to zoom out. Clicks then land wherever the app's snapping puts them, so assert on `plan.walls`, not on the coordinates you passed.
 

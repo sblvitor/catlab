@@ -45,6 +45,7 @@ function App() {
   const [storedSelection, select] = useState<Selection>(null);
   const selection = liveSelection(project, storedSelection);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [fitRequest, setFitRequest] = useState(0);
   const [files] = useState(createFileInputController);
   const [confirmDiscard] = useState(() => createConfirm<{ name: string }>());
 
@@ -80,6 +81,7 @@ function App() {
     },
     open: () => files.open(),
     openPalette: () => setPaletteOpen(true),
+    fitView: () => setFitRequest((n) => n + 1),
   };
   useActionShortcuts(ctx);
 
@@ -136,6 +138,7 @@ function App() {
             project={project}
             catalog={catalog}
             execute={store.execute}
+            fitRequest={fitRequest}
             selectedPiece={selection?.kind === "piece" ? selection.id : null}
             onSelectPiece={(id) => select({ kind: "piece", id })}
           />

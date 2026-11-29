@@ -11,7 +11,7 @@ The middle of the page is a 2D plan of the room. The user clicks to place the fi
 - `wall-corner-snap` lands exactly on an existing corner near the cursor (an orange square), and ends the chain there.
 - `wall-typed` draws a wall of the typed length toward the cursor on Enter; Backspace edits the buffer, which shows in the status line.
 - `wall-dimensions` labels every wall with its rounded length, outside its own room, never upside down.
-- `wall-3d` shows each new wall in the 3D view, which refits to keep all walls in frame.
+- `wall-3d` shows each new wall in the 3D view. The camera keeps the user's zoom and angle; it refits only for the first wall of an empty project, or on Enquadrar (`f`).
 - `wall-undo` removes the last wall in both views with Ctrl+Z, and Ctrl+Y or Ctrl+Shift+Z puts it back.
 - `wall-duplicate` refuses a second wall between two corners that already have one.
 - `wall-zero` ignores a click on the last corner.
@@ -54,5 +54,5 @@ The steps below draw a 4 × 3 m room to the right of the sample, with corners (6
 - A typed length goes toward the snapped cursor, so `plan-move` there first. With an axis snap the wall is exactly horizontal or vertical. `key` hovers the 3D canvas before pressing; that does not move the plan cursor.
 - Undo frees ids, so the next wall can reuse `w8`. Address walls by their endpoints when ids could have been reused.
 - Redo after an undo-while-drawing resumes drawing from the restored corner. That is current behavior.
-- The 3D camera animates a refit when the walls' extent changes; `state` waits for it to settle. The orbit angle is kept.
+- The 3D camera animates a refit for the first wall of an empty project and on Enquadrar; `state` waits for it to settle. The orbit angle is kept. `state.zoom3d` is the camera zoom.
 - Pieces are not drawn in the plan yet. Clicking the middle of a wall does not split it: there are no T-junctions yet.
