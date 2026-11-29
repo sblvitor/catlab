@@ -87,10 +87,11 @@ function vec2(value: unknown, path: string): Vec2 {
   return { x: integer(...field(v, path, "x")), y: integer(...field(v, path, "y")) };
 }
 
-function rect(value: unknown, path: string): WallRect {
+// The outer face of a mitred corner starts before node a, so things on a face can sit at a negative offset.
+function rect(value: unknown, path: string, offset: (value: unknown, path: string) => Mm): WallRect {
   const r = object(value, path);
   return {
-    offset: nonNegative(...field(r, path, "offset")),
+    offset: offset(...field(r, path, "offset")),
     elevation: nonNegative(...field(r, path, "elevation")),
     width: positive(...field(r, path, "width")),
     height: positive(...field(r, path, "height")),
@@ -154,7 +155,7 @@ function project(data: unknown, catalog: Catalog): Project {
         };
       }
       case "window":
-        return { id, wallId, kind: "window", rect: rect(rawRect, rectPath) };
+        return { id, wallId, kind: "window", rect: rect(rawRect, rectPath, nonNegative) };
     }
   });
 
@@ -173,7 +174,7 @@ function project(data: unknown, catalog: Catalog): Project {
           id,
           wallId: wallRef(...field(z, path, "wallId")),
           side: oneOf(...field(z, path, "side"), sides, "lado"),
-          rect: rect(...field(z, path, "rect")),
+          rect: rect(...field(z, path, "rect"), integer),
         };
     }
   });
@@ -190,7 +191,7 @@ function project(data: unknown, catalog: Catalog): Project {
       mount: {
         wallId: wallRef(...field(m, mountPath, "wallId")),
         side: oneOf(...field(m, mountPath, "side"), sides, "lado"),
-        offset: nonNegative(...field(m, mountPath, "offset")),
+        offset: integer(...field(m, mountPath, "offset")),
         elevation: nonNegative(...field(m, mountPath, "elevation")),
       },
     };

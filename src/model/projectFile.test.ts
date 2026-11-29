@@ -29,6 +29,14 @@ describe("project file", () => {
     expect(result.ok && result.project.walls["w1" as never]).toEqual(sampleProject.walls["w1" as never]);
   });
 
+  it("keeps a negative offset on a face, which starts before the corner on the outside", () => {
+    const result = parsed((d) => {
+      d.pieces.shelf.mount = { ...d.pieces.shelf.mount, side: "right", offset: -50 };
+      d.zones.radiator.rect.offset = -75;
+    });
+    expect(result.ok && result.project.pieces["shelf" as never]).toMatchObject({ mount: { side: "right", offset: -50 } });
+  });
+
   it("rejects text that is not JSON", () => {
     expect(parseProject("{ nope", starterCatalog)).toEqual({ ok: false, error: "o arquivo não é um JSON válido" });
   });
