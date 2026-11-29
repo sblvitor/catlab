@@ -6,11 +6,11 @@ import { insideSides } from "../model/room";
 import { mm } from "../model/units";
 import { alongWall, dimension, openingSymbol, wallFootprint, zoneStrip, type Dimension, type Segment } from "./drawing";
 import type { Selection } from "../shell/selection";
-import { placeCommand, placedItem, placement, presets, wallAt, wallIdle, type Placeable, type Placement, type PlacementProblem, type PlanTool } from "./placeTool";
-import { snapPoint, type Snap } from "./snap";
-import { typeKey } from "./typedLength";
-import { fitView, panBy, toPlan, viewBox, zoomAt, type PlanView as View, type Point, type Size } from "./view";
-import { liveTool, typedEnd, wallToolStep, type WallTool, type WallToolEvent } from "./wallTool";
+import { placeCommand, placedItem, placement, presets, wallAt, wallIdle, type Placeable, type Placement, type PlacementProblem, type PlanTool } from "../tools/placeTool";
+import { snapPoint, type Point, type Snap } from "../tools/snap";
+import { typeKey } from "../tools/typedLength";
+import { fitView, panBy, toPlan, viewBox, zoomAt, type PlanView as View, type Size } from "./view";
+import { liveTool, typedEnd, wallToolStep, type WallTool, type WallToolEvent } from "../tools/wallTool";
 
 const grid = mm(100);
 const px = {

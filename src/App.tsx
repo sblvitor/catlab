@@ -16,7 +16,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { starterCatalog } from "./model/catalog";
 import { serializeProject } from "./model/projectFile";
 import { sampleProject } from "./model/sample";
-import { wallIdle, type PlanTool } from "./plan/placeTool";
+import { wallIdle, type PlanTool } from "./tools/placeTool";
 import { PlanView } from "./plan/PlanView";
 import { actionForKey, createActions, toolValue, type Action, type ActionContext, type KeyScope } from "./shell/actions";
 import { openOutcome } from "./shell/openProject";

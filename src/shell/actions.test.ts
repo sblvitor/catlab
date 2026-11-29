@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { prateleiraId, starterCatalog } from "../model/catalog";
 import { openingId, pieceId, wallId } from "../model/ids";
 import { sampleProject } from "../model/sample";
-import { wallIdle } from "../plan/placeTool";
+import { wallIdle } from "../tools/placeTool";
 import { actionForKey, createActions, type ActionContext, type KeyPress } from "./actions";
 import type { Selection } from "./selection";
 

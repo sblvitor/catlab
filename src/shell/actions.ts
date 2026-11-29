@@ -2,7 +2,7 @@ import type { Catalog } from "../model/catalog";
 import type { Command } from "../model/commands";
 import { freshIds, type PieceId } from "../model/ids";
 import type { PieceType, Project } from "../model/project";
-import { presets, wallIdle, type Placeable, type PlanTool } from "../plan/placeTool";
+import { presets, wallIdle, type Placeable, type PlanTool } from "../tools/placeTool";
 import { addPieceCommand } from "./addPiece";
 import { deleteCommand, selectionWall, type Selection } from "./selection";
 

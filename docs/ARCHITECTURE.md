@@ -25,7 +25,7 @@ Este documento guarda só as decisões que o código sozinho não explica: o por
 
 - O cômodo é desenhado na planta 2D. O 3D serve para ver e posicionar peças.
 - A planta é um SVG com `viewBox` em milímetros, e não uma câmera ortográfica do R3F. O y é invertido em cada ponto, e não por uma transformação, para o texto das cotas não sair espelhado.
-- As ferramentas da planta (`src/plan/wallTool.ts`, `src/plan/placeTool.ts`) são funções puras que emitem comandos. O estado da ferramenta de parede é derivado do projeto a cada render, então desfazer e refazer no meio de um desenho funcionam sem caso especial.
+- As ferramentas da planta (`src/tools/wallTool.ts`, `src/tools/placeTool.ts`) são funções puras que emitem comandos. O estado da ferramenta de parede é derivado do projeto a cada render, então desfazer e refazer no meio de um desenho funcionam sem caso especial.
 
 ## 3D
 

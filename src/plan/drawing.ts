@@ -1,6 +1,6 @@
 import { sideSign, wallDirection, wallEnds, wallFaceExtents } from "../model/geometry";
 import type { Opening, Project, Wall, WallSide } from "../model/project";
-import type { Point } from "./view";
+import type { Point } from "../tools/snap";
 
 export type Segment = [Point, Point];
 
