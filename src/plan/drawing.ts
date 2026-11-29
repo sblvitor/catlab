@@ -1,17 +1,66 @@
-import { wallDirection, wallEnds, wallFaceExtents } from "../model/geometry";
+import { sideSign, wallDirection, wallEnds, wallFaceExtents } from "../model/geometry";
 import type { NodeId } from "../model/ids";
-import type { Node, Project, Wall } from "../model/project";
+import type { Node, Opening, Project, Wall, WallSide } from "../model/project";
 import type { Point } from "./view";
 
 export type Segment = [Point, Point];
 
-export function wallFootprint(project: Pick<Project, "nodes" | "walls">, wall: Wall): Point[] {
+type Span = { offset: number; width: number };
+
+export function alongWall(project: Pick<Project, "nodes">, wall: Wall) {
   const { a } = wallEnds(project, wall);
   const d = wallDirection(project, wall);
+  return (along: number, towardLeft: number): Point => ({ x: a.x + along * d.x - towardLeft * d.y, y: a.y + along * d.y + towardLeft * d.x });
+}
+
+export function wallFootprint(project: Pick<Project, "nodes" | "walls">, wall: Wall): Point[] {
+  const at = alongWall(project, wall);
   const { left, right } = wallFaceExtents(project, wall);
   const half = wall.thickness / 2;
-  const at = (offset: number, towardLeft: number) => ({ x: a.x + offset * d.x - towardLeft * d.y, y: a.y + offset * d.y + towardLeft * d.x });
   return [at(left.start, half), at(left.end, half), at(right.end, -half), at(right.start, -half)];
+}
+
+export type OpeningSymbol = { cut: Point[]; lines: Point[][] };
+
+const arcSteps = 16;
+
+export function openingSymbol(
+  project: Pick<Project, "nodes">,
+  wall: Wall,
+  kind: Opening["kind"],
+  { offset, width }: Span,
+  room: Point,
+  bleed: number,
+): OpeningSymbol {
+  const at = alongWall(project, wall);
+  const half = wall.thickness / 2;
+  const end = offset + width;
+  const cut = [at(offset, half + bleed), at(end, half + bleed), at(end, -half - bleed), at(offset, -half - bleed)];
+  const jambs = [
+    [at(offset, half), at(offset, -half)],
+    [at(end, half), at(end, -half)],
+  ];
+  switch (kind) {
+    case "window":
+      return { cut, lines: [...jambs, [at(offset, half), at(end, half)], [at(offset, -half), at(end, -half)], [at(offset, 0), at(end, 0)]] };
+    case "door": {
+      const { a } = wallEnds(project, wall);
+      const d = wallDirection(project, wall);
+      const s = (room.y - a.y) * d.x - (room.x - a.x) * d.y >= 0 ? 1 : -1;
+      const arc = Array.from({ length: arcSteps + 1 }, (_, i) => {
+        const angle = (i / arcSteps) * (Math.PI / 2);
+        return at(offset + width * Math.sin(angle), s * (half + width * Math.cos(angle)));
+      });
+      return { cut, lines: [...jambs, [at(offset, s * half), at(offset, s * (half + width))], arc] };
+    }
+  }
+}
+
+export function zoneStrip(project: Pick<Project, "nodes">, wall: Wall, side: WallSide, { offset, width }: Span, depth: number): Point[] {
+  const at = alongWall(project, wall);
+  const face = sideSign(side) * (wall.thickness / 2);
+  const out = face + sideSign(side) * depth;
+  return [at(offset, face), at(offset + width, face), at(offset + width, out), at(offset, out)];
 }
 
 export type Dimension = { line: Segment; extensions: Segment[]; ticks: Segment[]; label: string; text: { at: Point; angle: number } };

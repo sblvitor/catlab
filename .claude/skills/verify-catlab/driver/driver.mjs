@@ -72,8 +72,16 @@ const inspect = () =>
     const list = document.querySelector('ul[aria-label="Avisos de posicionamento"]');
     const svg = document.querySelector('svg[aria-label="Planta"]');
     const pair = (text) => text.split(",").map(Number);
+    const onWall = (el) => ({ wall: el.dataset.wall, offset: Number(el.dataset.offset), width: Number(el.dataset.width) });
+    const preview = svg?.querySelector("[data-preview]");
     const plan = svg && {
+      tool: document.querySelector('[aria-label="Ferramentas da planta"] [aria-pressed="true"]')?.textContent ?? null,
       walls: [...svg.querySelectorAll("[data-wall-id]")].map((el) => ({ id: el.dataset.wallId, from: pair(el.dataset.from), to: pair(el.dataset.to) })),
+      openings: [...svg.querySelectorAll("[data-opening-id]")].map((el) => ({ id: el.dataset.openingId, kind: el.dataset.kind, ...onWall(el) })),
+      zones: [...svg.querySelectorAll("[data-zone-id]")].map((el) =>
+        el.dataset.kind === "wall" ? { id: el.dataset.zoneId, kind: "wall", side: el.dataset.side, ...onWall(el) } : { id: el.dataset.zoneId, kind: el.dataset.kind },
+      ),
+      preview: preview ? { what: preview.dataset.preview, problem: preview.dataset.problem ?? null } : null,
       dimensions: [...svg.querySelectorAll("[data-dimension-for]")].map((el) => ({ for: el.dataset.dimensionFor, text: el.textContent })),
       status: svg.parentElement.querySelector("[aria-live]")?.textContent ?? null,
       focused: document.activeElement === svg.parentElement,
@@ -202,6 +210,13 @@ switch (command) {
     await page.mouse.move(screen.x, screen.y, { steps: 4 });
     if (command === "plan-click") await page.mouse.click(screen.x, screen.y);
     result = { action: { command, plan_mm: { x, y }, screen }, before: planOnly(before), after: planOnly(await settled()) };
+    break;
+  }
+  case "plan-tool": {
+    const label = args.join(" ");
+    const before = await settled();
+    await page.getByRole("button", { name: label, exact: true }).click();
+    result = { action: { command, label }, before: planOnly(before), after: planOnly(await settled()) };
     break;
   }
   case "plan-zoom": {

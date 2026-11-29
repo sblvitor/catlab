@@ -1,16 +1,16 @@
 ---
 name: verify-catlab
-description: Launch catlab (the Vite + React Three Fiber 3D cat-shelf editor) in an isolated headless Chrome, drive it like a user (draw walls in the 2D plan, drag pieces on wall faces, orbit, undo/redo with keyboard), and capture proof (plan and scene state JSON, dimensions, warnings, screenshots). Use when you need to show that a catlab change works in the real app, not just in Vitest.
+description: Launch catlab (the Vite + React Three Fiber 3D cat-shelf editor) in an isolated headless Chrome, drive it like a user (draw walls and place doors, windows and blocked zones in the 2D plan, drag pieces on wall faces, orbit, undo/redo with keyboard), and capture proof (plan and scene state JSON, dimensions, warnings, screenshots). Use when you need to show that a catlab change works in the real app, not just in Vitest.
 ---
 
 # Verify catlab
 
 catlab is a single-page web app split in two halves, both showing the hard-coded `sampleProject` room at load:
 
-- Left: the 2D plan (`src/plan/PlanView.tsx`), an SVG (`aria-label="Planta"`) with a wall tool. Clicks place corners with snapping, digits + Enter give a typed length, and each wall shows a dimension. A status line under it (`aria-live`) says what the next click does.
+- Left: the 2D plan (`src/plan/PlanView.tsx`), an SVG (`aria-label="Planta"`) under a row of tool buttons (`Parede`, `Porta`, `Janela`, `Zona impedida`). The wall tool places corners with snapping, digits + Enter give a typed length, and each wall shows a dimension. The other tools place a door, window or blocked wall zone on the hovered wall. The plan draws openings and wall zones. A status line under it (`aria-live`) says what the next click does.
 - Right: the 3D view (`src/view3d/Viewer.tsx`), a WebGL canvas. Pieces (Prateleira, Nicho, Ponte from `src/model/catalog.ts`) hang on wall faces and can be dragged. A floating list (`aria-label="Avisos de posicionamento"`) shows placement warnings.
 
-Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y undo and redo, also while the plan has focus. Nothing is persisted: a reload resets to the sample. There are no openings or zones in the plan, no toolbar, and no save/load yet (see `docs/PLAN.md` stages 5–6). When those land, add them to `features/`.
+Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y undo and redo, also while the plan has focus. Nothing is persisted: a reload resets to the sample. Pieces are not drawn in the plan, the tool buttons are plain buttons, and there is no save/load yet (see `docs/PLAN.md` stage 6). When those land, add them to `features/`.
 
 All driving goes through one helper, `bin/catlab-verify`, run from the repo root:
 
@@ -53,7 +53,8 @@ Every command prints JSON and appends `{at, command, args, result}` to `<evidenc
 |---|---|---|
 | `$V state` | looks at the screen | `{ready, title, cursor, warnings[], walls3d, plan, pieces[]}` |
 | `$V plan-move <x> <y>` | moves the mouse over the plan to plan point (x, y) in mm | `{action, before, after}` with `walls3d` and `plan` only |
-| `$V plan-click <x> <y>` | moves there and left-clicks (places a corner; focuses the plan) | same |
+| `$V plan-click <x> <y>` | moves there and left-clicks (places a corner, or a door/window/zone with a place tool; focuses the plan) | same |
+| `$V plan-tool <Label>` | clicks the tool button with that label above the plan (`Parede`, `Porta`, `Janela`, `Zona impedida`; focuses the plan) | same |
 | `$V type <text>` | types on the keyboard into the focused element, e.g. `type 3000` after a plan click | same |
 | `$V plan-zoom --delta <n> [--at <x> <y>]` | scrolls the wheel over the plan centre, or over a plan point (positive = zoom out) | same |
 | `$V plan-pan --dx <px> --dy <px>` | right-drags on the plan | same, plus `viewBox {before, after}` |
@@ -78,9 +79,13 @@ Changes in `plan_mm` and `bottom_mm` are the observable proof of a move. The off
 
 `plan` is read from the plan's DOM, in plan millimetres:
 
+- `tool`: the label of the pressed tool button (`Parede`, `Porta`, `Janela`, `Zona impedida`).
 - `walls[]`: `{id, from: [x, y], to: [x, y]}`, the centreline of each wall polygon, in model order.
-- `dimensions[]`: `{for, text}`, one per wall (`for` is the wall id) plus `for: "preview"` for the live dimension while drawing.
-- `status`: the status line text. `Clique para começar uma parede` means the tool is idle; `Clique o próximo canto…` means a wall is being drawn; `Comprimento: <n> mm…` shows the typed buffer.
+- `openings[]`: `{id, kind: "door"|"window", wall, offset, width}`, in model order.
+- `zones[]`: `{id, kind: "wall", side, wall, offset, width}` for wall zones, `{id, kind: "floor"}` for floor zones.
+- `preview`: `{what: "door"|"window"|"zone", problem}` while a place tool hovers a wall, else null. `problem` is null, `no-room` or `overlaps-opening`; with a problem the preview is red and a click does nothing.
+- `dimensions[]`: `{for, text}`, one per wall (`for` is the wall id) plus `for: "preview"` for the live dimension while drawing a wall or placing an item (its width).
+- `status`: the status line text. `Clique para começar uma parede` means the wall tool is idle; `Clique o próximo canto…` means a wall is being drawn; `Comprimento: <n> mm…` shows the typed buffer. With a place tool it starts `Clique numa parede para pôr…`, `Largura: <n> mm…` with a typed width, or names the problem.
 - `focused`: true when the plan has keyboard focus, so `type` and `key Enter` reach it.
 
 `walls3d` counts the wall meshes in the R3F scene, which is the 3D side of the same proof.

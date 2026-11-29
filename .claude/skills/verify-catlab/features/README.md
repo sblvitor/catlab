@@ -9,7 +9,7 @@ This directory is the maintained source for verifying catlab's user-facing behav
   - walls `w1` (front, y=0, door), `w2` (right, x=4000, radiator zone), `w3` (back, y=3000, window), `w4` (left, x=0).
   - `Prateleira` on `w4` at offset 1000 / elevation 1200.
   - `Nicho` on `w3` at offset 2500 / elevation 1800.
-- The plan (left half) shows the same four walls with dimensions `4000`, `3000`, `4000`, `3000`, the status line reads `Clique para começar uma parede`, and `walls3d` is `4`. The plan view fits the room with about 1 m of margin, so points beyond roughly x 5000 need a `plan-zoom` first.
+- The plan (left half) shows the same four walls with dimensions `4000`, `3000`, `4000`, `3000`, the door, window and radiator zone, the pressed tool button is `Parede`, the status line reads `Clique para começar uma parede`, and `walls3d` is `4`. The plan view fits the room with about 1 m of margin, so points beyond roughly x 5000 need a `plan-zoom` first.
 - At baseline, `warnings` is exactly `["Nicho sobrepõe a janela"]`. If it isn't, run `$V reset`.
 - Never drive an instance that this run did not start, such as the user's `pnpm dev` on :5173.
 
@@ -37,6 +37,7 @@ Each feature file starts with an H1 title and one paragraph describing the user-
 ## Features
 
 - [Draw walls in the plan](./draw-walls.md) covers the wall tool: grid, axis and corner snapping, typed length, dimensions, closing a room, the same walls in 3D, undo and redo, and plan zoom and pan.
+- [Place doors, windows and blocked zones](./place-openings.md) covers the tool buttons, the placement preview, typed width, refused placements (overlap, no room), zones warning pieces, undo, and Escape back to the wall tool.
 - [3D room view](./room-view.md) covers the initial render, orbit, and zoom.
 - [Drag a piece on its wall](./drag-piece.md) covers moving along and up the face, 10 mm snapping, clamping to the face end and wall height, and Escape cancel.
 - [Placement warnings](./placement-warnings.md) covers the warnings list and orange pieces, appearing and clearing as pieces move.
