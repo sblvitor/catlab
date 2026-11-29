@@ -10,7 +10,7 @@ import { liveTool, typedEnd, wallToolStep, type WallTool, type WallToolEvent } f
 
 export type Tool = { kind: "select" } | { kind: "wall"; wall: WallTool } | { kind: "place"; what: Placeable; typed: string };
 
-/** A position in plan millimetres. `tolerance` is the snap reach in mm at the view's current scale. */
+// `tolerance` is the snap reach in mm at the view's current scale.
 export type Pointer = { at: Point; tolerance: number };
 
 export type ToolStep = { tool: Tool; command: Command | null };

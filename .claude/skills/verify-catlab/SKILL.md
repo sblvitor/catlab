@@ -90,18 +90,17 @@ Changes in `plan_mm` and `bottom_mm` are the observable proof of a move. The off
 
 `plan` is read from the plan's DOM, in plan millimetres:
 
-- `tool`: the label of the pressed tool toggle (`Parede`, `Porta`, `Janela`, `Zona impedida`).
 - `walls[]`: `{id, from: [x, y], to: [x, y]}`, the centreline of each wall polygon, in model order.
 - `openings[]`: `{id, kind: "door"|"window", wall, offset, width}`, in model order. Doors add `swing: {side: "left"|"right", hinge: "start"|"end"}`, the face the leaf opens toward and the end of the opening it hinges on.
 - `zones[]`: `{id, kind: "wall", side, wall, offset, width}` for wall zones, `{id, kind: "floor"}` for floor zones.
 - `preview`: `{what: "door"|"window"|"zone", problem}` while a place tool hovers a wall, else null. `problem` is null, `no-room`, `taller-than-wall` or `overlaps-opening`; with a problem the preview is red and a click does nothing.
 - `dimensions[]`: `{for, text, at}`, one per wall (`for` is the wall id, `at` is the label position in plan mm, so it shows which side of the wall the dimension sits on) plus `for: "preview"` for the live dimension while drawing a wall or placing an item (its width).
-- `status`: the status line text. `Clique para começar uma parede` means the wall tool is idle; `Clique o próximo canto…` means a wall is being drawn; `Comprimento: <n> mm…` shows the typed buffer. With a place tool it starts `Clique numa parede para pôr…`, `Largura: <n> mm…` with a typed width, or names the problem.
-- `focused`: true when the plan has keyboard focus, so `type` and `key Enter` reach it.
 - `selected`: ids of the walls, openings and zones drawn as selected.
 
 The shell fields come from the DOM:
 
+- `tool`: the label of the pressed tool toggle (`Selecionar`, `Parede`, `Porta`, `Janela`, `Zona impedida`).
+- `status`: the hint line at the bottom of the app. `Clique para começar uma parede` means the wall tool is idle; `Clique o próximo canto…` means a wall is being drawn; `Comprimento: <n> mm…` shows the typed buffer. With a place tool it starts `Clique numa parede para pôr…`, `Largura: <n> mm…` with a typed width, or names the problem.
 - `tree[]`: `{label, level, selected}` for each rendered tree row; rows under a collapsed wall are not rendered.
 - `properties`: `{title, fields: [{label, value}], focused}` for the selected item, or null. `focused` is the label of the field that has keyboard focus. Numeric labels end in ` (mm)`; `Lado` and a door's `Abre para` read `Esquerdo` or `Direito`, and `Dobradiça` reads `Início` or `Fim`. `prop-side` clicks any of these options by its name.
 - `toolbar[]`: `{label, disabled}` for the toolbar buttons after the tool toggles.

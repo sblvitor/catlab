@@ -25,7 +25,7 @@ Este documento guarda só as decisões que o código sozinho não explica: o por
 
 - O cômodo é desenhado na planta 2D. O 3D serve para ver e posicionar peças.
 - A planta é um SVG com `viewBox` em milímetros, e não uma câmera ortográfica do R3F. O y é invertido em cada ponto, e não por uma transformação, para o texto das cotas não sair espelhado.
-- As ferramentas da planta (`src/tools/wallTool.ts`, `src/tools/placeTool.ts`) são funções puras que emitem comandos. O estado da ferramenta de parede é derivado do projeto a cada render, então desfazer e refazer no meio de um desenho funcionam sem caso especial.
+- As ferramentas (`src/tools/`) são funções puras sobre pontos em milímetros da planta e emitem comandos. O estado da ferramenta de parede é derivado do projeto a cada render, então desfazer e refazer no meio de um desenho funcionam sem caso especial.
 
 ## 3D
 
@@ -34,6 +34,7 @@ Este documento guarda só as decisões que o código sozinho não explica: o por
 
 ## Casca
 
+- A ferramenta ativa e o ponteiro ficam na casca. Cada vista só traduz o mouse num `Pointer` em milímetros da planta, relata cliques e desenha a prévia que a casca calcula. Assim teclas, dica e prévia ficam num lugar só, e o que se desenha numa vista aparece na outra sem código a mais.
 - A seleção fica na casca e é derivada do projeto a cada render, como a ferramenta de parede. Se o item some, ela vira nula. Se desfazer traz o item de volta, ele volta selecionado.
 - Um registro de ações (`src/shell/actions.ts`) alimenta a toolbar, os atalhos e a paleta. Com o foco num campo de texto, os atalhos são ignorados, exceto desfazer e refazer nos campos de propriedades: com rascunho, Ctrl+Z volta o rascunho, e sem rascunho desfaz o projeto.
 - A casca não tem testes de componente. Ela é verificada no navegador pela skill `verify-catlab`.

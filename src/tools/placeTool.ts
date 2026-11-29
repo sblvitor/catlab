@@ -6,13 +6,8 @@ import { insideSides } from "../model/room";
 import { mm, type Mm } from "../model/units";
 import type { Point } from "./snap";
 import { typedMm } from "./typedLength";
-import type { WallTool } from "./wallTool";
 
 export type Placeable = "door" | "window" | "zone";
-
-export type PlanTool = { kind: "wall"; wall: WallTool } | { kind: "place"; what: Placeable; typed: string };
-
-export const wallIdle: PlanTool = { kind: "wall", wall: { mode: "idle" } };
 
 type Preset = {
   label: string;

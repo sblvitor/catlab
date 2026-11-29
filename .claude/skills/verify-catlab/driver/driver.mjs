@@ -85,7 +85,6 @@ const inspect = () =>
     const onWall = (el) => ({ wall: el.dataset.wall, offset: Number(el.dataset.offset), width: Number(el.dataset.width) });
     const preview = svg?.querySelector("[data-preview]");
     const plan = svg && {
-      tool: document.querySelector('[aria-label="Ferramentas da planta"] [aria-pressed="true"]')?.textContent ?? null,
       walls: [...svg.querySelectorAll("[data-wall-id]")].map((el) => ({ id: el.dataset.wallId, from: pair(el.dataset.from), to: pair(el.dataset.to) })),
       openings: [...svg.querySelectorAll("[data-opening-id]")].map((el) => ({
         id: el.dataset.openingId,
@@ -103,8 +102,6 @@ const inspect = () =>
         at: [Math.round(Number(el.getAttribute("x"))), Math.round(-Number(el.getAttribute("y")))],
       })),
       selected: [...svg.querySelectorAll("[data-selected]")].map((el) => el.dataset.wallId ?? el.dataset.openingId ?? el.dataset.zoneId),
-      status: svg.parentElement.querySelector("[aria-live]")?.textContent ?? null,
-      focused: document.activeElement === svg.parentElement,
     };
     const tree = document.querySelector('[aria-label="Projeto"]');
     const properties = document.querySelector('section[aria-label="Propriedades"]');
@@ -116,6 +113,8 @@ const inspect = () =>
     return {
       ready: svg?.hasAttribute("viewBox") === true && walls3d === plan.walls.length,
       title: document.title,
+      tool: document.querySelector('[aria-label="Ferramentas"] [aria-pressed="true"]')?.textContent ?? null,
+      status: document.querySelector("[aria-live]")?.textContent ?? null,
       cursor: canvas.closest(".relative")?.className.match(/cursor-[\w-]+/)?.[0] ?? null,
       zoom3d: +s.camera.zoom.toFixed(3),
       // 3 decimals is ~0.1 px at the default zoom. Finer, and settled() waits seconds for the
@@ -207,7 +206,7 @@ const planScreen = async (x, y) => {
   if (!at.inside) throw new Error(`plan point (${x}, ${y}) is off-screen; zoom out first with plan-zoom --delta 300`);
   return { x: at.x, y: at.y };
 };
-const planOnly = (snap) => ({ walls3d: snap.walls3d, plan: snap.plan });
+const planOnly = (snap) => ({ tool: snap.tool, status: snap.status, walls3d: snap.walls3d, plan: snap.plan });
 const shellOnly = ({ camera: _camera, pieces, ...snap }) => ({ ...snap, pieces: pieces.map(({ name, plan_mm, bottom_mm, warning, selected }) => ({ name, plan_mm, bottom_mm, warning, selected })) });
 const exactText = (text) => new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`);
 const parseInPage = (text) =>
@@ -261,7 +260,6 @@ switch (command) {
   case "key": {
     // key <combo>, e.g. Control+z, Control+Shift+z, Control+y, Escape
     const before = strip(await settled());
-    await mouseToCanvas();
     await page.keyboard.press(args[0]);
     result = { action: { command: "key", combo: args[0] }, before, after: strip(await settled()) };
     break;

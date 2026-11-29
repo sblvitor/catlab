@@ -2,7 +2,8 @@ import type { Catalog } from "../model/catalog";
 import type { Command } from "../model/commands";
 import { freshIds, type PieceId } from "../model/ids";
 import type { PieceType, Project } from "../model/project";
-import { presets, wallIdle, type Placeable, type PlanTool } from "../tools/placeTool";
+import { presets, type Placeable } from "../tools/placeTool";
+import { selectTool, wallIdle, type Tool } from "../tools/tool";
 import { addPieceCommand } from "./addPiece";
 import { deleteCommand, selectionWall, type Selection } from "./selection";
 
@@ -10,13 +11,13 @@ export type ActionContext = {
   project: Project;
   catalog: Catalog;
   selection: Selection;
-  tool: PlanTool;
+  tool: Tool;
   canUndo: boolean;
   canRedo: boolean;
   execute(command: Command): void;
   undo(): void;
   redo(): void;
-  setTool(tool: PlanTool): void;
+  setTool(tool: Tool): void;
   select(selection: Selection): void;
   save(): void;
   open(): void;
@@ -40,10 +41,10 @@ export type Action = {
 
 const always = () => null;
 
-export const toolValue = (tool: PlanTool): string => (tool.kind === "wall" ? "tool:wall" : `tool:${tool.what}`);
+export const toolValue = (tool: Tool): string => `tool:${tool.kind === "place" ? tool.what : tool.kind}`;
 
-function toolAction(label: string, tool: PlanTool): Action {
-  return { id: toolValue(tool), label, group: "Ferramentas", disabled: always, run: (ctx) => ctx.setTool(tool) };
+function toolAction(label: string, tool: Tool, keys?: string[]): Action {
+  return { id: toolValue(tool), label, group: "Ferramentas", keys, disabled: always, run: (ctx) => ctx.setTool(tool) };
 }
 
 function addPieceAction(type: PieceType): Action {
@@ -64,6 +65,7 @@ function addPieceAction(type: PieceType): Action {
 
 export function createActions(catalog: Catalog): Action[] {
   return [
+    toolAction("Selecionar", selectTool, ["v"]),
     toolAction("Parede", wallIdle),
     ...(Object.keys(presets) as Placeable[]).map((what) => toolAction(presets[what].label, { kind: "place", what, typed: "" })),
     {

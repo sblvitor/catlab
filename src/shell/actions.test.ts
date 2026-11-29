@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { prateleiraId, starterCatalog } from "../model/catalog";
 import { openingId, pieceId, wallId } from "../model/ids";
 import { sampleProject } from "../model/sample";
-import { wallIdle } from "../tools/placeTool";
+import { selectTool } from "../tools/tool";
 import { actionForKey, createActions, type ActionContext, type KeyPress } from "./actions";
 import type { Selection } from "./selection";
 
@@ -14,7 +14,7 @@ function context(selection: Selection = null, history = { canUndo: false, canRed
     project: sampleProject,
     catalog: starterCatalog,
     selection,
-    tool: wallIdle,
+    tool: selectTool,
     ...history,
     execute: vi.fn(),
     undo: vi.fn(),
@@ -33,6 +33,7 @@ const press = (key: string, mods: Partial<KeyPress> = {}): KeyPress => ({ key, c
 describe("actions", () => {
   it("has the tools, edit and file actions and one add per catalog piece", () => {
     expect(actions.map((a) => a.label)).toEqual([
+      "Selecionar",
       "Parede",
       "Porta",
       "Janela",
@@ -92,6 +93,7 @@ describe("actions", () => {
     [press("k", { ctrlKey: true }), "palette"],
     [press("Delete"), "delete"],
     [press("f"), "fit"],
+    [press("v"), "tool:select"],
     [press("f", { ctrlKey: true }), undefined],
     [press("z"), undefined],
     [press("z", { ctrlKey: true, altKey: true }), undefined],
