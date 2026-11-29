@@ -1,1 +1,8 @@
+@layer ui-sdk;
+
 @import "tailwindcss";
+@import "@ui-sdk/core/web.css" layer(components);
+
+:root {
+  color-scheme: light;
+}

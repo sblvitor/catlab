@@ -29,5 +29,5 @@ Preconditions:
 ## Gotchas
 
 - Undo at the start of history is a no-op; `before` equals `after`.
-- Shortcuts are ignored while focus is in an `input`/`textarea`. None exist yet, but there will be some once the command line and property panels land.
-- A reload (`$V reset`) clears history; there is no persistence.
+- Shortcuts are ignored while focus is in an `input`/`textarea`, such as a properties field or the palette search. Move focus out first (see `ui-shell.md`).
+- A reload (`$V reset`) clears history, and so does opening a file.

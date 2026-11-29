@@ -9,6 +9,7 @@ export type HistoryStore = {
   execute(command: Command): void;
   undo(): void;
   redo(): void;
+  load(project: Project): void;
 };
 
 export function createHistoryStore(project: Project): HistoryStore {
@@ -30,5 +31,6 @@ export function createHistoryStore(project: Project): HistoryStore {
     execute: (command) => update(history.execute(snapshot, command)),
     undo: () => update(history.undo(snapshot)),
     redo: () => update(history.redo(snapshot)),
+    load: (project) => update(history.createHistory(project)),
   };
 }

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { apply, type Command } from "./commands";
 import { wallLength } from "./geometry";
 import { nodeId, openingId, pieceId, wallId, zoneId } from "./ids";
-import type { Project, Zone } from "./project";
+import type { Opening, Project, Zone } from "./project";
 import { sampleProject } from "./sample";
 import { mm, vec2 } from "./units";
 
@@ -54,6 +54,26 @@ describe("apply", () => {
     const shelf = sampleProject.pieces[pieceId("shelf")];
     expect(apply(sampleProject, { type: "moveNode", nodeId: nodeId("n1"), to: vec2(0, 0) })).toBe(sampleProject);
     expect(apply(sampleProject, { type: "movePiece", pieceId: shelf.id, mount: { ...shelf.mount } })).toBe(sampleProject);
+    const w2 = sampleProject.walls[wallId("w2")];
+    expect(apply(sampleProject, { type: "resizeWall", wallId: w2.id, thickness: w2.thickness, height: w2.height })).toBe(sampleProject);
+    const door = sampleProject.openings[openingId("door")] as Extract<Opening, { kind: "door" }>;
+    expect(apply(sampleProject, { type: "updateOpening", opening: { ...door, rect: { ...door.rect } } })).toBe(sampleProject);
+    const radiator = sampleProject.zones[zoneId("radiator")];
+    expect(apply(sampleProject, { type: "updateZone", zone: structuredClone(radiator) })).toBe(sampleProject);
+  });
+
+  it("resizes a wall and replaces an opening or a zone by id", () => {
+    const window = sampleProject.openings[openingId("window")] as Extract<Opening, { kind: "window" }>;
+    const radiator = sampleProject.zones[zoneId("radiator")] as Extract<Zone, { kind: "wall" }>;
+    const project = run(
+      sampleProject,
+      { type: "resizeWall", wallId: wallId("w2"), thickness: mm(200), height: mm(2800) },
+      { type: "updateOpening", opening: { ...window, rect: { ...window.rect, elevation: mm(900) } } },
+      { type: "updateZone", zone: { ...radiator, side: "right", rect: { ...radiator.rect, width: mm(800) } } },
+    );
+    expect(project.walls[wallId("w2")]).toEqual({ ...sampleProject.walls[wallId("w2")], thickness: 200, height: 2800 });
+    expect(project.openings[openingId("window")].rect).toEqual({ ...window.rect, elevation: 900 });
+    expect(project.zones[zoneId("radiator")]).toEqual({ ...radiator, side: "right", rect: { ...radiator.rect, width: 800 } });
   });
 
   it("accepts a piece placement that only has placement warnings", () => {
@@ -72,6 +92,12 @@ describe("apply", () => {
     ["a piece on an unknown wall", { type: "placePiece", piece: { ...sampleProject.pieces[pieceId("shelf")], id: pieceId("p"), mount: { ...sampleProject.pieces[pieceId("shelf")].mount, wallId: wallId("missing") } } }],
     ["a taken opening id", { type: "addOpening", opening: sampleProject.openings[openingId("door")] }],
     ["deleting an unknown piece", { type: "deletePiece", pieceId: pieceId("missing") }],
+    ["resizing an unknown wall", { type: "resizeWall", wallId: wallId("missing"), ...size }],
+    ["updating an unknown opening", { type: "updateOpening", opening: { ...sampleProject.openings[openingId("door")], id: openingId("missing") } }],
+    ["moving an opening to another wall", { type: "updateOpening", opening: { ...sampleProject.openings[openingId("door")], wallId: wallId("w2") } }],
+    ["updating an unknown zone", { type: "updateZone", zone: { ...sampleProject.zones[zoneId("radiator")], id: zoneId("missing") } }],
+    ["moving a zone to another wall", { type: "updateZone", zone: { ...sampleProject.zones[zoneId("radiator")], wallId: wallId("w1") } as Zone }],
+    ["turning a wall zone into a floor zone", { type: "updateZone", zone: { kind: "floor", id: zoneId("radiator"), polygon: [vec2(0, 0), vec2(1, 0), vec2(0, 1)] } }],
   ])("throws on %s", (_, command) => {
     expect(() => apply(sampleProject, command)).toThrow();
   });

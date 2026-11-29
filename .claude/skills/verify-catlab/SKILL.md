@@ -1,16 +1,18 @@
 ---
 name: verify-catlab
-description: Launch catlab (the Vite + React Three Fiber 3D cat-shelf editor) in an isolated headless Chrome, drive it like a user (draw walls and place doors, windows and blocked zones in the 2D plan, drag pieces on wall faces, orbit, undo/redo with keyboard), and capture proof (plan and scene state JSON, dimensions, warnings, screenshots). Use when you need to show that a catlab change works in the real app, not just in Vitest.
+description: Launch catlab (the Vite + React Three Fiber 3D cat-shelf editor) in an isolated headless Chrome, drive it like a user (draw walls and place doors, windows and blocked zones in the 2D plan, drag pieces on wall faces, orbit, undo/redo with keyboard, select and edit items in the tree and properties panel, add pieces from the command palette, save and open project files), and capture proof (plan and scene state JSON, dimensions, warnings, screenshots). Use when you need to show that a catlab change works in the real app, not just in Vitest.
 ---
 
 # Verify catlab
 
-catlab is a single-page web app split in two halves, both showing the hard-coded `sampleProject` room at load:
+catlab is a single-page web app (`src/App.tsx`) that shows the hard-coded `sampleProject` room at load:
 
-- Left: the 2D plan (`src/plan/PlanView.tsx`), an SVG (`aria-label="Planta"`) under a row of tool buttons (`Parede`, `Porta`, `Janela`, `Zona impedida`). The wall tool places corners with snapping, digits + Enter give a typed length, and each wall shows a dimension. The other tools place a door, window or blocked wall zone on the hovered wall. The plan draws openings and wall zones. A status line under it (`aria-live`) says what the next click does.
-- Right: the 3D view (`src/view3d/Viewer.tsx`), a WebGL canvas. Pieces (Prateleira, Nicho, Ponte from `src/model/catalog.ts`) hang on wall faces and can be dragged. A floating list (`aria-label="Avisos de posicionamento"`) shows placement warnings.
+- Top: a ui-sdk toolbar (`aria-label="Barra de ferramentas"`) with the plan tools as toggles (`Parede`, `Porta`, `Janela`, `Zona impedida`, in a group named `Ferramentas da planta`), then `Desfazer`, `Refazer`, `Abrir`, `Salvar`, `Apagar seleção` and `Paleta`.
+- Left sidebar: the project tree (`aria-label="Projeto"`) above the properties panel of the selected item (`section[aria-label="Propriedades"]`), split by resizable handles.
+- Middle: the 2D plan (`src/plan/PlanView.tsx`), an SVG (`aria-label="Planta"`). The wall tool places corners with snapping, digits + Enter give a typed length, and each wall shows a dimension. The other tools place a door, window or blocked wall zone on the hovered wall. The plan draws openings and wall zones, and the selected one in blue. A status line under it (`aria-live`) says what the next click does.
+- Right: the 3D view (`src/view3d/Viewer.tsx`), a WebGL canvas. Pieces (Prateleira, Nicho, Ponte from `src/model/catalog.ts`) hang on wall faces and can be dragged; pressing one selects it (blue outline). A floating list (`aria-label="Avisos de posicionamento"`) shows placement warnings.
 
-Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y undo and redo, also while the plan has focus. Nothing is persisted: a reload resets to the sample. Pieces are not drawn in the plan, the tool buttons are plain buttons, and there is no save/load yet (see `docs/PLAN.md` stage 6). When those land, add them to `features/`.
+Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y undo and redo, Delete deletes the selection, Ctrl+S saves, Ctrl+O opens and Ctrl+K opens the command palette, all ignored while focus is in a text field. Under `vite` dev, Vite DevTools takes Ctrl+K before the app sees it, so drive the palette through its button. Salvar downloads `catlab.json`; Abrir reads one back and shows a toast when the file is invalid. A reload resets to the sample. Pieces are not drawn in the plan.
 
 All driving goes through one helper, `bin/catlab-verify`, run from the repo root:
 
@@ -51,17 +53,24 @@ Every command prints JSON and appends `{at, command, args, result}` to `<evidenc
 
 | Command | What the user does | Output |
 |---|---|---|
-| `$V state` | looks at the screen | `{ready, title, cursor, warnings[], walls3d, plan, pieces[]}` |
+| `$V state` | looks at the screen | `{ready, title, cursor, warnings[], walls3d, plan, tree, properties, toolbar, palette, toasts, pieces[]}` |
 | `$V plan-move <x> <y>` | moves the mouse over the plan to plan point (x, y) in mm | `{action, before, after}` with `walls3d` and `plan` only |
 | `$V plan-click <x> <y>` | moves there and left-clicks (places a corner, or a door/window/zone with a place tool; focuses the plan) | same |
-| `$V plan-tool <Label>` | clicks the tool button with that label above the plan (`Parede`, `Porta`, `Janela`, `Zona impedida`; focuses the plan) | same |
+| `$V plan-tool <Label>` | clicks the tool toggle with that label in the toolbar (`Parede`, `Porta`, `Janela`, `Zona impedida`; focuses the plan) | same |
 | `$V type <text>` | types on the keyboard into the focused element, e.g. `type 3000` after a plan click | same |
 | `$V plan-zoom --delta <n> [--at <x> <y>]` | scrolls the wheel over the plan centre, or over a plan point (positive = zoom out) | same |
 | `$V plan-pan --dx <px> --dy <px>` | right-drags on the plan | same, plus `viewBox {before, after}` |
 | `$V drag <Name> --along <mm> --up <mm> [--escape] [--force]` | presses on the piece, drags it along its wall face (`--along` = +offset direction of the wall, `--up` = +elevation), releases (or presses Escape before releasing) | `{action, started, before, during, after}`; exit 3 if the grab didn't start |
-| `$V key <combo>` | presses a key on whatever has focus: `Control+z`, `Control+Shift+z`, `Control+y`, `Escape`, `Enter`, `Backspace` | `{action, before, after}` |
+| `$V key <combo>` | presses a key on whatever has focus: `Control+z`, `Control+Shift+z`, `Control+y`, `Delete`, `Escape`, `Enter`, `Backspace` | `{action, before, after}` |
 | `$V orbit --dx <px> --dy <px>` | left-drags on empty space near the canvas's bottom-right to rotate the camera | `{action, before, after}` |
 | `$V zoom --delta <n>` | scrolls the wheel over the canvas centre (negative = zoom in) | `{action, before, after}` |
+| `$V tree-select <label>` | clicks the tree row with exactly that label (`Janela window`, `Parede w3 · 4000 mm`) | `{action, before, after}` with the shell fields below and pieces without screen data |
+| `$V prop-set <Label> <mm>` | clicks the `<Label> (mm)` field in the properties panel, selects its text, types the value, presses Enter | same |
+| `$V prop-side <Esquerdo\|Direito>` | picks the side in the properties panel | same |
+| `$V button <Label>` | clicks a button by exact name: `Desfazer`, `Refazer`, `Abrir`, `Salvar`, `Apagar seleção`, `Paleta`, or the properties `Apagar` | same |
+| `$V palette <query> [--key]` | clicks `Paleta` (or presses Ctrl+K), types the query, presses Enter on the highlighted command | same, plus `action.highlighted` and `during.palette` (the listed commands) |
+| `$V save <file.json> [--key]` | clicks `Salvar` (or Ctrl+S) and keeps the download under the evidence dir | `{suggested, saved, parsed}`; `parsed` is the app's own `parseProject` result on the file |
+| `$V open-file <path> [--key]` | clicks `Abrir` (or Ctrl+O) and picks the file in the file chooser | `{action, before, after}` |
 | `$V reset` | reloads the page (back to `sampleProject`, default camera) | same as `state` |
 | `$V shot <file.png>` / `$V aria <file.txt>` | — | screenshot / ARIA snapshot written under the evidence dir |
 
@@ -79,7 +88,7 @@ Changes in `plan_mm` and `bottom_mm` are the observable proof of a move. The off
 
 `plan` is read from the plan's DOM, in plan millimetres:
 
-- `tool`: the label of the pressed tool button (`Parede`, `Porta`, `Janela`, `Zona impedida`).
+- `tool`: the label of the pressed tool toggle (`Parede`, `Porta`, `Janela`, `Zona impedida`).
 - `walls[]`: `{id, from: [x, y], to: [x, y]}`, the centreline of each wall polygon, in model order.
 - `openings[]`: `{id, kind: "door"|"window", wall, offset, width}`, in model order.
 - `zones[]`: `{id, kind: "wall", side, wall, offset, width}` for wall zones, `{id, kind: "floor"}` for floor zones.
@@ -87,6 +96,16 @@ Changes in `plan_mm` and `bottom_mm` are the observable proof of a move. The off
 - `dimensions[]`: `{for, text}`, one per wall (`for` is the wall id) plus `for: "preview"` for the live dimension while drawing a wall or placing an item (its width).
 - `status`: the status line text. `Clique para começar uma parede` means the wall tool is idle; `Clique o próximo canto…` means a wall is being drawn; `Comprimento: <n> mm…` shows the typed buffer. With a place tool it starts `Clique numa parede para pôr…`, `Largura: <n> mm…` with a typed width, or names the problem.
 - `focused`: true when the plan has keyboard focus, so `type` and `key Enter` reach it.
+- `selected`: ids of the walls, openings and zones drawn as selected.
+
+The shell fields come from the DOM:
+
+- `tree[]`: `{label, level, selected}` for each rendered tree row; rows under a collapsed wall are not rendered.
+- `properties`: `{title, fields: [{label, value}]}` for the selected item, or null. Numeric labels end in ` (mm)`; `Lado` reads `Esquerdo` or `Direito`.
+- `toolbar[]`: `{label, disabled}` for the toolbar buttons after the tool toggles.
+- `palette`: the command labels while the palette is open, else null.
+- `toasts[]`: the text of each toast, title and description run together.
+- `pieces[].selected`: true when the piece has the blue selection outline.
 
 `walls3d` counts the wall meshes in the R3F scene, which is the 3D side of the same proof.
 
@@ -94,7 +113,7 @@ Changes in `plan_mm` and `bottom_mm` are the observable proof of a move. The off
 
 How it reads the scene: the driver imports the app's own pre-bundled `@react-three/fiber` module (the exact `?v=` URL the page loaded) and `/src/model/catalog.ts`, and reads `_roots.get(canvas).store`. This is read-only. Every mutation goes through real mouse and keyboard input. Never call `execute`, `apply`, or store setters from `page.evaluate` as "proof".
 
-Default camera (sample room, 1280×800 window, 3D view in the right half): Nicho is grabbable, and Prateleira is hidden behind the front wall `w1`. `orbit --dx -150` from a fresh `reset` exposes Prateleira. Feature recipes are in `features/`; read `features/README.md` first.
+Default camera (sample room, 1280×800 window, 3D view in the right third): Nicho is grabbable, and Prateleira is hidden behind the front wall `w1`. `orbit --dx -80` from a fresh `reset` exposes Prateleira. Feature recipes are in `features/`; read `features/README.md` first.
 
 ## Evidence
 

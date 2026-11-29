@@ -53,12 +53,14 @@ const inspect = () =>
       const screen = toScreen(center);
       const dir = { x: Math.cos(o.rotation.y), z: -Math.sin(o.rotation.y) };
       const normal = o.position.clone().set(Math.sin(o.rotation.y), 0, Math.cos(o.rotation.y));
+      const edges = o.children.find((c) => c.material?.color);
       pieces.push({
         name: counts[type.name] === 1 ? type.name : `${type.name}#${counts[type.name]}`,
         plan_mm: { x: Math.round(center.x * 1000), y: Math.round(-center.z * 1000) },
         bottom_mm: Math.round(center.y * 1000 - type.size.height / 2),
         wallDir: { x: +dir.x.toFixed(4), y: +(-dir.z).toFixed(4) },
         warning: o.material.color.getHexString() === "f08c28",
+        selected: edges?.material.color.getHexString() === "2563eb",
         screen: { x: Math.round(screen.x), y: Math.round(screen.y) },
         // The app grabs by intersecting the view ray with the wall face; a ray parallel to the
         // face (camera looking straight down) can never start a drag.
@@ -83,8 +85,16 @@ const inspect = () =>
       ),
       preview: preview ? { what: preview.dataset.preview, problem: preview.dataset.problem ?? null } : null,
       dimensions: [...svg.querySelectorAll("[data-dimension-for]")].map((el) => ({ for: el.dataset.dimensionFor, text: el.textContent })),
+      selected: [...svg.querySelectorAll("[data-selected]")].map((el) => el.dataset.wallId ?? el.dataset.openingId ?? el.dataset.zoneId),
       status: svg.parentElement.querySelector("[aria-live]")?.textContent ?? null,
       focused: document.activeElement === svg.parentElement,
+    };
+    const tree = document.querySelector('[aria-label="Projeto"]');
+    const properties = document.querySelector('section[aria-label="Propriedades"]');
+    const fieldValue = (f) => {
+      const input = f.querySelector("input:not([type=hidden])");
+      if (input && input.type !== "radio") return input.value;
+      return f.querySelector('[role="radio"][aria-checked="true"]')?.textContent ?? null;
     };
     return {
       ready: pieces.length > 0 && svg?.hasAttribute("viewBox") === true,
@@ -94,6 +104,25 @@ const inspect = () =>
       warnings: list ? [...list.querySelectorAll("li")].map((li) => li.textContent) : [],
       walls3d,
       plan,
+      tree: tree
+        ? [...tree.querySelectorAll('[data-slot="tree-item"]')].map((el) => ({
+            label: el.querySelector('[data-slot="tree-label"]').textContent,
+            level: Number(el.dataset.level),
+            selected: el.hasAttribute("data-selected"),
+          }))
+        : null,
+      properties: properties
+        ? {
+            title: properties.querySelector("h2")?.textContent ?? null,
+            fields: [...properties.querySelectorAll('[data-slot="field"]')].map((f) => ({ label: f.querySelector("label")?.textContent, value: fieldValue(f) })),
+          }
+        : null,
+      toolbar: [...document.querySelectorAll('[aria-label="Barra de ferramentas"] [data-slot="toolbar-button"]')].map((b) => ({
+        label: b.textContent,
+        disabled: b.hasAttribute("data-disabled"),
+      })),
+      palette: document.querySelector('[role="dialog"]') ? [...document.querySelectorAll('[role="dialog"] [role="option"]')].map((o) => o.textContent) : null,
+      toasts: [...document.querySelectorAll('[data-slot="toast"]')].map((t) => t.textContent),
       pieces,
     };
   });
@@ -152,6 +181,15 @@ const planScreen = async (x, y) => {
   return { x: at.x, y: at.y };
 };
 const planOnly = (snap) => ({ walls3d: snap.walls3d, plan: snap.plan });
+const shellOnly = ({ camera: _camera, pieces, ...snap }) => ({ ...snap, pieces: pieces.map(({ name, plan_mm, bottom_mm, warning, selected }) => ({ name, plan_mm, bottom_mm, warning, selected })) });
+const exactText = (text) => new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`);
+const parseInPage = (text) =>
+  page.evaluate(async (t) => {
+    const { parseProject } = await import("/src/model/projectFile.ts");
+    const { starterCatalog } = await import("/src/model/catalog.ts");
+    const result = parseProject(t, starterCatalog);
+    return result.ok ? { ok: true, walls: Object.keys(result.project.walls).length, pieces: Object.keys(result.project.pieces).length } : result;
+  }, text);
 
 let result;
 switch (command) {
@@ -245,6 +283,75 @@ switch (command) {
     await page.mouse.up({ button: "right" });
     const viewBox = await page.evaluate(() => document.querySelector('svg[aria-label="Planta"]').getAttribute("viewBox"));
     result = { action: { command, dx, dy }, viewBox: { before: origin, after: viewBox }, before: planOnly(before), after: planOnly(await settled()) };
+    break;
+  }
+  case "tree-select": {
+    const label = args.join(" ");
+    const before = await settled();
+    await page.locator('[aria-label="Projeto"] [data-slot="tree-label"]').filter({ hasText: exactText(label) }).click();
+    result = { action: { command, label }, before: shellOnly(before), after: shellOnly(await settled()) };
+    break;
+  }
+  case "prop-set": {
+    const [label, value] = args;
+    const before = await settled();
+    const input = page.getByLabel(`${label} (mm)`, { exact: true });
+    await input.click();
+    await page.keyboard.press("Control+a");
+    await page.keyboard.type(value);
+    await page.keyboard.press("Enter");
+    result = { action: { command, label, value }, before: shellOnly(before), after: shellOnly(await settled()) };
+    break;
+  }
+  case "prop-side": {
+    const label = args.join(" ");
+    const before = await settled();
+    await page.getByRole("radio", { name: label, exact: true }).click();
+    result = { action: { command, label }, before: shellOnly(before), after: shellOnly(await settled()) };
+    break;
+  }
+  case "button": {
+    const label = args.join(" ");
+    const before = await settled();
+    await page.getByRole("button", { name: label, exact: true }).click();
+    result = { action: { command, label }, before: shellOnly(before), after: shellOnly(await settled()) };
+    break;
+  }
+  case "palette": {
+    // In `vite` dev, Vite DevTools takes Ctrl+K for its own palette before the app sees it, so the default is the button.
+    const query = args.filter((a) => a !== "--key").join(" ");
+    const before = await settled();
+    if (args.includes("--key")) await page.keyboard.press("Control+k");
+    else await page.getByRole("button", { name: "Paleta", exact: true }).click();
+    await page.getByRole("dialog").waitFor();
+    await page.keyboard.type(query);
+    const during = shellOnly(await inspect());
+    const highlighted = await page.locator('[role="dialog"] [role="option"][data-highlighted]').textContent().catch(() => null);
+    await page.keyboard.press("Enter");
+    await page.getByRole("dialog").waitFor({ state: "hidden" }).catch(() => {});
+    result = { action: { command, query, key: args.includes("--key"), highlighted }, before: shellOnly(before), during: { palette: during.palette }, after: shellOnly(await settled()) };
+    break;
+  }
+  case "save": {
+    const name = args.find((a) => !a.startsWith("--")) ?? "catlab.json";
+    const path = resolve(state.evidenceDir, name);
+    mkdirSync(dirname(path), { recursive: true });
+    await settled();
+    const press = args.includes("--key") ? page.keyboard.press("Control+s") : page.getByRole("button", { name: "Salvar", exact: true }).click();
+    const [download] = await Promise.all([page.waitForEvent("download"), press]);
+    await download.saveAs(path);
+    result = { action: { command, key: args.includes("--key") }, suggested: download.suggestedFilename(), saved: path, parsed: await parseInPage(readFileSync(path, "utf8")) };
+    break;
+  }
+  case "open-file": {
+    const file = resolve(args.find((a) => !a.startsWith("--")));
+    const before = await settled();
+    await page.locator("canvas").hover({ position: { x: 5, y: 5 } }).catch(() => {});
+    const press = args.includes("--key") ? page.keyboard.press("Control+o") : page.getByRole("button", { name: "Abrir", exact: true }).click();
+    const [chooser] = await Promise.all([page.waitForEvent("filechooser"), press]);
+    await chooser.setFiles(file);
+    await page.waitForTimeout(300);
+    result = { action: { command, file, key: args.includes("--key") }, before: shellOnly(before), after: shellOnly(await settled()) };
     break;
   }
   case "type": {

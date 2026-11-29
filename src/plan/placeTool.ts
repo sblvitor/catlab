@@ -10,6 +10,8 @@ export type Placeable = "door" | "window" | "zone";
 
 export type PlanTool = { kind: "wall"; wall: WallTool } | { kind: "place"; what: Placeable; typed: string };
 
+export const wallIdle: PlanTool = { kind: "wall", wall: { mode: "idle" } };
+
 type Preset = {
   label: string;
   width: Mm;
