@@ -53,7 +53,7 @@ Every command prints JSON and appends `{at, command, args, result}` to `<evidenc
 
 | Command | What the user does | Output |
 |---|---|---|
-| `$V state` | looks at the screen | `{ready, title, cursor, warnings[], walls3d, plan, tree, properties, toolbar, palette, toasts, pieces[]}` |
+| `$V state` | looks at the screen | `{ready, title, cursor, warnings[], walls3d, plan, tree, properties, toolbar, palette, alert, toasts, pieces[]}` |
 | `$V plan-move <x> <y>` | moves the mouse over the plan to plan point (x, y) in mm | `{action, before, after}` with `walls3d` and `plan` only |
 | `$V plan-click <x> <y>` | moves there and left-clicks (places a corner, or a door/window/zone with a place tool; focuses the plan) | same |
 | `$V plan-tool <Label>` | clicks the tool toggle with that label in the toolbar (`Parede`, `Porta`, `Janela`, `Zona impedida`; focuses the plan) | same |
@@ -104,6 +104,7 @@ The shell fields come from the DOM:
 - `properties`: `{title, fields: [{label, value}]}` for the selected item, or null. Numeric labels end in ` (mm)`; `Lado` reads `Esquerdo` or `Direito`.
 - `toolbar[]`: `{label, disabled}` for the toolbar buttons after the tool toggles.
 - `palette`: the command labels while the palette is open, else null.
+- `alert`: `{title, description, buttons[]}` while a confirmation (alert dialog) is open, else null.
 - `toasts[]`: the text of each toast, title and description run together.
 - `pieces[].selected`: true when the piece has the blue selection outline.
 

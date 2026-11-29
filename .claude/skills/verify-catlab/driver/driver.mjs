@@ -121,6 +121,12 @@ const inspect = () =>
         label: b.textContent,
         disabled: b.hasAttribute("data-disabled"),
       })),
+      alert: (() => {
+        const dialog = document.querySelector('[role="alertdialog"]');
+        if (!dialog) return null;
+        const text = (slot) => dialog.querySelector(`[data-slot="${slot}"]`)?.textContent ?? null;
+        return { title: text("alert-dialog-title"), description: text("alert-dialog-description"), buttons: [...dialog.querySelectorAll("button")].map((b) => b.textContent) };
+      })(),
       palette: document.querySelector('[role="dialog"]') ? [...document.querySelectorAll('[role="dialog"] [role="option"]')].map((o) => o.textContent) : null,
       toasts: [...document.querySelectorAll('[data-slot="toast"]')].map((t) => t.textContent),
       pieces,

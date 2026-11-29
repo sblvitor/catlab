@@ -1,3 +1,12 @@
+import {
+  AlertDialog,
+  AlertDialogBackdrop,
+  AlertDialogClose,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogTitle,
+  createConfirm,
+} from "@ui-sdk/react/alert-dialog";
 import { FileInput, createFileInputController } from "@ui-sdk/react/file-input";
 import { Resizable, ResizableHandle, ResizablePanel } from "@ui-sdk/react/resizable";
 import { Toggle, ToggleGroup } from "@ui-sdk/react/toggle";
@@ -5,11 +14,12 @@ import { Toast, ToastClose, ToastDescription, ToastRegion, ToastTitle, toast } f
 import { Toolbar, ToolbarButton, ToolbarSeparator } from "@ui-sdk/react/toolbar";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { starterCatalog } from "./model/catalog";
-import { parseProject, serializeProject } from "./model/projectFile";
+import { serializeProject } from "./model/projectFile";
 import { sampleProject } from "./model/sample";
 import { wallIdle, type PlanTool } from "./plan/placeTool";
 import { PlanView } from "./plan/PlanView";
 import { actionForKey, createActions, toolValue, type Action, type ActionContext } from "./shell/actions";
+import { openOutcome } from "./shell/openProject";
 import { Palette } from "./shell/Palette";
 import { Properties } from "./shell/Properties";
 import { inspect } from "./shell/properties";
@@ -29,20 +39,24 @@ const toolbarActions = [["undo", "redo"], ["open", "save"], ["delete", "palette"
 function App() {
   const [store] = useState(() => createHistoryStore(sampleProject));
   const { project, canUndo, canRedo } = useHistory(store);
+  const [saved, setSaved] = useState(sampleProject);
   const [docKey, setDocKey] = useState(0);
   const [tool, setTool] = useState<PlanTool>(wallIdle);
   const [storedSelection, select] = useState<Selection>(null);
   const selection = liveSelection(project, storedSelection);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [files] = useState(createFileInputController);
+  const [confirmDiscard] = useState(() => createConfirm<{ name: string }>());
 
   const openFile = async (file: File) => {
-    const result = parseProject(await file.text(), catalog);
-    if (!result.ok) {
-      toast.error(`Não foi possível abrir ${file.name}`, { description: result.error, duration: Infinity });
+    const outcome = openOutcome(await file.text(), catalog, project, saved);
+    if (outcome.kind === "invalid") {
+      toast.error(`Não foi possível abrir ${file.name}`, { description: outcome.error, duration: Infinity });
       return;
     }
-    store.load(result.project);
+    if (outcome.kind === "confirm" && !(await confirmDiscard({ name: file.name }))) return;
+    store.load(outcome.project);
+    setSaved(outcome.project);
     select(null);
     setTool(wallIdle);
     setDocKey((n) => n + 1);
@@ -60,7 +74,10 @@ function App() {
     redo: store.redo,
     setTool,
     select,
-    save: () => download(serializeProject(project), "catlab.json"),
+    save() {
+      download(serializeProject(project), "catlab.json");
+      setSaved(project);
+    },
     open: () => files.open(),
     openPalette: () => setPaletteOpen(true),
   };
@@ -131,6 +148,23 @@ function App() {
         onValueChange={([file]) => file !== undefined && void openFile(file)}
         className="hidden"
       />
+      <AlertDialog controller={confirmDiscard.controller}>
+        <AlertDialogBackdrop />
+        <AlertDialogContent<{ name: string }> className="w-[26rem] max-w-full">
+          {(state) => (
+            <>
+              <AlertDialogTitle>Descartar alterações?</AlertDialogTitle>
+              <AlertDialogDescription>Abrir {state.payload?.name} troca o projeto atual, e as alterações não salvas se perdem.</AlertDialogDescription>
+              <div className="flex justify-end gap-2">
+                <AlertDialogClose>Cancelar</AlertDialogClose>
+                <AlertDialogClose data-variant="destructive" value="confirm">
+                  Descartar e abrir
+                </AlertDialogClose>
+              </div>
+            </>
+          )}
+        </AlertDialogContent>
+      </AlertDialog>
       <Palette open={paletteOpen} onOpenChange={setPaletteOpen} actions={actions.filter((a) => a.id !== "palette")} ctx={ctx} />
       <ToastRegion side="bottom" align="end">
         {() => (
