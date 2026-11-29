@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # catlab-verify: launch, drive, and tear down an isolated catlab instance for verification.
-# Usage: catlab-verify <up|doctor|down|reset|state|drag|key|orbit|zoom|plan-move|plan-click|plan-zoom|plan-pan|type|shot|aria> [args]
+# Usage: catlab-verify <up|doctor|down|reset|state|drag|key|orbit|zoom|plan-move|plan-click|plan-tool|plan-zoom|plan-pan|type|shot|aria> [args]
 # Every command except `up` needs CATLAB_RUN, which `up` prints as an export line.
 set -euo pipefail
 
@@ -130,7 +130,7 @@ case ${1:-} in
   doctor) cmd_doctor ;;
   down) cmd_down ;;
   reset) dir=$(run_dir); node "$SKILL_DIR/driver/driver.mjs" "$dir" open ;;
-  state | drag | key | orbit | zoom | shot | aria | ping | plan-move | plan-click | plan-zoom | plan-pan | type)
+  state | drag | key | orbit | zoom | shot | aria | ping | plan-move | plan-click | plan-tool | plan-zoom | plan-pan | type)
     dir=$(run_dir); c=$1; shift; node "$SKILL_DIR/driver/driver.mjs" "$dir" "$c" "$@" ;;
   *) sed -n '2,4p' "$0"; exit 2 ;;
 esac
