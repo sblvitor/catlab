@@ -23,13 +23,16 @@ Este documento guarda só as decisões que o código sozinho não explica: o por
 
 ## Planta 2D
 
-- O cômodo é desenhado na planta 2D. O 3D serve para ver e posicionar peças.
+- Tudo se cria e se edita no 3D. A planta é uma vista opcional, escondida no início (**Planta 2D**, `p`), com as mesmas ferramentas. Ela serve para medir e desenhar com precisão, não é passagem obrigatória.
 - A planta é um SVG com `viewBox` em milímetros, e não uma câmera ortográfica do R3F. O y é invertido em cada ponto, e não por uma transformação, para o texto das cotas não sair espelhado.
 - As ferramentas (`src/tools/`) são funções puras sobre pontos em milímetros da planta e emitem comandos. O estado da ferramenta de parede é derivado do projeto a cada render, então desfazer e refazer no meio de um desenho funcionam sem caso especial.
 
 ## 3D
 
-- O 3D enquadra a câmera ao montar, ao abrir um arquivo e quando o primeiro cômodo aparece num projeto vazio. Fora disso, desenhar não mexe no zoom do usuário. **Enquadrar** (`f`) reenquadra quando ele pedir.
+- O 3D enquadra a câmera ao montar e ao abrir um arquivo. Desenhar não mexe na câmera, nem quando a primeira parede aparece num projeto vazio, porque o usuário desenha com ela. **Enquadrar** (`f`) reenquadra quando ele pedir.
+- O ponteiro do 3D é o primeiro ponto atingido entre as paredes, os painéis das aberturas e um chão invisível na altura 0, levado para a planta. Peças e zonas não contam, para o clique cair na parede atrás delas. A tolerância de encaixe é a mesma da planta em pixels, convertida pelo zoom da câmera.
+- Com uma ferramenta de criação, o botão esquerdo cria, o do meio gira e o direito arrasta a vista, e as peças não começam arrasto. Em **Selecionar**, a câmera usa os botões padrão e o clique seleciona parede, abertura, zona ou peça. Um clique que veio de arrastar a câmera não conta.
+- Porta e janela ganham um painel fino no vão (folha ou vidro), para ter o que clicar.
 - O arrasto prende a peça à face útil e à altura da parede, então nunca deixa a peça fora da parede.
 
 ## Casca

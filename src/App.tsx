@@ -47,6 +47,7 @@ function App() {
   const selection = liveSelection(project, storedSelection);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [fitRequest, setFitRequest] = useState(0);
+  const [planShown, setPlanShown] = useState(false);
   const [files] = useState(createFileInputController);
   const [confirmDiscard] = useState(() => createConfirm<{ name: string }>());
 
@@ -83,6 +84,8 @@ function App() {
     open: () => files.open(),
     openPalette: () => setPaletteOpen(true),
     fitView: () => setFitRequest((n) => n + 1),
+    planShown,
+    togglePlan: () => setPlanShown((shown) => !shown),
   };
   useShortcuts(ctx, pointer);
 
@@ -111,6 +114,10 @@ function App() {
             </Toggle>
           ))}
         </ToggleGroup>
+        <ToolbarSeparator />
+        <Toggle pressed={planShown} onPressedChange={() => run(byId("plan"))}>
+          {byId("plan").label}
+        </Toggle>
         {toolbarActions.map((group) => [
           <ToolbarSeparator key={`${group[0].id}-separator`} />,
           ...group.map((action) => {
@@ -137,19 +144,29 @@ function App() {
         </ResizablePanel>
         <ResizableHandle aria-label="Redimensionar barra lateral" />
         <ResizablePanel minSize={20} className="p-0">
-          <PlanView key={docKey} project={project} preview={preview} selection={selection} onPointer={setPointer} onClick={toolClickAt} />
-        </ResizablePanel>
-        <ResizableHandle aria-label="Redimensionar planta" />
-        <ResizablePanel minSize={20} className="p-0">
-          <Viewer
-            key={docKey}
-            project={project}
-            catalog={catalog}
-            execute={store.execute}
-            fitRequest={fitRequest}
-            selectedPiece={selection?.kind === "piece" ? selection.id : null}
-            onSelectPiece={(id) => select({ kind: "piece", id })}
-          />
+          <Resizable className="h-full rounded-none border-0">
+            {planShown && (
+              <ResizablePanel key="plan" id="plan" minSize={20} className="p-0">
+                <PlanView key={docKey} project={project} preview={preview} selection={selection} onPointer={setPointer} onClick={toolClickAt} />
+              </ResizablePanel>
+            )}
+            {planShown && <ResizableHandle key="plan-handle" aria-label="Redimensionar planta" />}
+            <ResizablePanel key="view3d" id="view3d" minSize={20} className="p-0">
+              <Viewer
+                key={docKey}
+                project={project}
+                catalog={catalog}
+                execute={store.execute}
+                fitRequest={fitRequest}
+                selection={selection}
+                onSelect={select}
+                creating={tool.kind !== "select"}
+                preview={preview}
+                onPointer={setPointer}
+                onClick={toolClickAt}
+              />
+            </ResizablePanel>
+          </Resizable>
         </ResizablePanel>
       </Resizable>
       <p aria-live="polite" className="shrink-0 border-t border-neutral-300 bg-white px-3 py-1.5 text-sm text-neutral-700">

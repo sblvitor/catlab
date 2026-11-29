@@ -12,7 +12,7 @@ type Props = { inspection: Inspection | null; execute: (command: Command) => voi
 
 export function Properties({ inspection, execute, onDelete }: Props) {
   if (inspection === null) {
-    return <p className="text-sm text-neutral-600">Selecione um item na árvore ou uma peça no 3D.</p>;
+    return <p className="text-sm text-neutral-600">Selecione um item na árvore ou no 3D.</p>;
   }
   return (
     <section aria-label="Propriedades" className="flex flex-col gap-3">

@@ -23,6 +23,8 @@ export type ActionContext = {
   open(): void;
   openPalette(): void;
   fitView(): void;
+  planShown: boolean;
+  togglePlan(): void;
 };
 
 export type ActionGroup = "Ferramentas" | "Editar" | "Arquivo" | "Ver" | "Adicionar";
@@ -100,6 +102,7 @@ export function createActions(catalog: Catalog): Action[] {
     { id: "open", label: "Abrir", group: "Arquivo", keys: ["mod+o"], disabled: always, run: (ctx) => ctx.open() },
     { id: "save", label: "Salvar", group: "Arquivo", keys: ["mod+s"], disabled: always, run: (ctx) => ctx.save() },
     { id: "fit", label: "Enquadrar", group: "Ver", keys: ["f"], disabled: always, run: (ctx) => ctx.fitView() },
+    { id: "plan", label: "Planta 2D", group: "Ver", keys: ["p"], disabled: always, run: (ctx) => ctx.togglePlan() },
     ...Object.values<PieceType>(catalog).map(addPieceAction),
   ];
 }

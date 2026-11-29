@@ -1,12 +1,16 @@
-import { Bounds, Edges, Grid, OrbitControls, useBounds } from "@react-three/drei";
+import { Bounds, Edges, Grid, Html, Line, OrbitControls, useBounds } from "@react-three/drei";
 import { Canvas, type EventHandlers, type ThreeEvent } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import * as THREE from "three";
 import type { Catalog } from "../model/catalog";
 import { apply, type Command } from "../model/commands";
-import { pieceRect, sideSign, slideOnWall } from "../model/geometry";
+import { openingRect, pieceRect, sideSign, slideOnWall, wallEnds } from "../model/geometry";
 import type { PieceId } from "../model/ids";
-import { lookup, type Piece, type Project, type Wall, type WallRect, type WallSide } from "../model/project";
+import { lookup, type Opening, type Piece, type Project, type Wall, type WallRect, type WallSide } from "../model/project";
+import type { Selection } from "../shell/selection";
+import type { Placement } from "../tools/placeTool";
+import type { Snap } from "../tools/snap";
+import type { Pointer, ToolPreview, WallSegment } from "../tools/tool";
 import { planToWorld, wallFrame, wallMesh, type WallStructure } from "./wallGeometry";
 import { placementWarnings } from "./warnings";
 
@@ -18,7 +22,17 @@ const colors = {
   warning: "#f08c28",
   zone: "#e0403a",
   selected: "#2563eb",
+  selectedFace: "#dbe6fd",
+  door: "#b08a5a",
+  glass: "#a9c8de",
+  problem: "#dc2626",
+  snap: "#e8590c",
 };
+
+const snapPx = 10;
+const clickSlop = 4;
+const orbitMouse = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
+const createMouse = { LEFT: undefined, MIDDLE: THREE.MOUSE.ROTATE, RIGHT: THREE.MOUSE.PAN };
 
 const faceMaterial = { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 } as const;
 
@@ -29,11 +43,15 @@ type Props = {
   catalog: Catalog;
   execute: (command: Command) => void;
   fitRequest: number;
-  selectedPiece: PieceId | null;
-  onSelectPiece: (id: PieceId) => void;
+  selection: Selection;
+  onSelect: (selection: Selection) => void;
+  creating: boolean;
+  preview: ToolPreview;
+  onPointer: (pointer: Pointer | null) => void;
+  onClick: (pointer: Pointer) => void;
 };
 
-export function Viewer({ project, catalog, execute, fitRequest, selectedPiece, onSelectPiece }: Props) {
+export function Viewer({ project, catalog, execute, fitRequest, selection, onSelect, creating, preview, onPointer, onClick }: Props) {
   const [drag, setDrag] = useState<PieceDrag | null>(null);
   const [hovered, setHovered] = useState<PieceId | null>(null);
   const shown = useMemo(
@@ -52,9 +70,25 @@ export function Viewer({ project, catalog, execute, fitRequest, selectedPiece, o
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [dragging]);
 
+  const selected = (kind: NonNullable<Selection>["kind"], id: string) => selection?.kind === kind && selection.id === id;
+  const surface = (item: Selection): EventHandlers => ({
+    onPointerOver: stop,
+    onPointerDown: stop,
+    onPointerMove: (event) => {
+      event.stopPropagation();
+      onPointer(pointerOf(event));
+    },
+    onClick: (event) => {
+      event.stopPropagation();
+      if (event.delta > clickSlop) return;
+      if (creating) onClick(pointerOf(event));
+      else if (item !== null) onSelect(item);
+    },
+  });
+
   const startDrag = (piece: Piece) => (event: ThreeEvent<PointerEvent>) => {
-    if (event.button !== 0) return;
-    onSelectPiece(piece.id);
+    if (creating || event.button !== 0) return;
+    onSelect({ kind: "piece", id: piece.id });
     const at = pointOnFace(project, piece.mount, event.ray);
     if (at === null) return;
     event.stopPropagation();
@@ -92,7 +126,10 @@ export function Viewer({ project, catalog, execute, fitRequest, selectedPiece, o
   );
 
   return (
-    <div className={`relative h-full w-full ${dragging ? "cursor-grabbing" : hovered !== null ? "cursor-grab" : ""}`}>
+    <div
+      className={`relative h-full w-full ${dragging ? "cursor-grabbing" : creating ? "cursor-crosshair" : hovered !== null ? "cursor-grab" : ""}`}
+      onPointerLeave={() => onPointer(null)}
+    >
       <Canvas orthographic camera={{ position: [center.x + 8, 9, center.z + 10], zoom: 100, near: 0.1, far: 1000 }}>
         <color attach="background" args={[colors.background]} />
         <ambientLight intensity={1.6} />
@@ -107,12 +144,24 @@ export function Viewer({ project, catalog, execute, fitRequest, selectedPiece, o
           sectionColor="#b4b4ae"
           fadeDistance={1000}
         />
+        <mesh rotation={[-Math.PI / 2, 0, 0]} visible={false} {...surface(null)}>
+          <planeGeometry args={[1000, 1000]} />
+        </mesh>
         <Bounds fit clip margin={1.2}>
           {Object.values(shown.walls).map((wall) => (
-            <WallSolid key={wall.id} structure={structure} wall={wall} />
+            <WallSolid key={wall.id} structure={structure} wall={wall} selected={selected("wall", wall.id)} {...surface({ kind: "wall", id: wall.id })} />
           ))}
-          <Refit empty={box.isEmpty()} request={fitRequest} />
+          <Refit request={fitRequest} />
         </Bounds>
+        {Object.values(shown.openings).map((opening) => (
+          <OpeningPanel
+            key={opening.id}
+            project={shown}
+            opening={opening}
+            selected={selected("opening", opening.id)}
+            {...surface({ kind: "opening", id: opening.id })}
+          />
+        ))}
         {Object.values(shown.pieces).map((piece) => {
           const type = lookup(catalog, piece.typeId);
           const { wallId, side } = piece.mount;
@@ -130,9 +179,10 @@ export function Viewer({ project, catalog, execute, fitRequest, selectedPiece, o
               onPointerCancel={() => setDrag(null)}
               onPointerOver={() => setHovered(piece.id)}
               onPointerOut={() => setHovered((id) => (id === piece.id ? null : id))}
+              onClick={creating ? undefined : stop}
             >
               <meshLambertMaterial color={warned.has(piece.id) ? colors.warning : colors.piece} {...faceMaterial} />
-              {piece.id === selectedPiece ? <Edges color={colors.selected} lineWidth={3} /> : <Edges color={colors.edge} />}
+              {selected("piece", piece.id) ? <Edges color={colors.selected} lineWidth={3} /> : <Edges color={colors.edge} />}
             </WallBox>
           );
         })}
@@ -146,15 +196,25 @@ export function Viewer({ project, catalog, execute, fitRequest, selectedPiece, o
               rect={zone.rect}
               depth={2}
               gap={2}
+              userData={{ zone: zone.id, wall: zone.wallId, side: zone.side, offset: zone.rect.offset, width: zone.rect.width, selected: selected("zone", zone.id) }}
+              onClick={
+                creating
+                  ? undefined
+                  : (event) => {
+                      event.stopPropagation();
+                      if (event.delta <= clickSlop) onSelect({ kind: "zone", id: zone.id });
+                    }
+              }
             >
-              <meshBasicMaterial color={colors.zone} transparent opacity={0.35} depthWrite={false} />
-              <Edges color={colors.zone} />
+              <meshBasicMaterial color={selected("zone", zone.id) ? colors.selected : colors.zone} transparent opacity={0.35} depthWrite={false} />
+              <Edges color={selected("zone", zone.id) ? colors.selected : colors.zone} />
             </WallBox>
           ) : (
             <FloorZone key={zone.id} polygon={zone.polygon} />
           ),
         )}
-        <OrbitControls makeDefault enabled={!dragging} />
+        <PreviewMarks project={shown} preview={preview} />
+        <OrbitControls makeDefault enabled={!dragging} mouseButtons={creating ? createMouse : orbitMouse} />
       </Canvas>
       {warnings.length > 0 && (
         <ul
@@ -170,15 +230,20 @@ export function Viewer({ project, catalog, execute, fitRequest, selectedPiece, o
   );
 }
 
-function Refit({ empty, request }: { empty: boolean; request: number }) {
+function Refit({ request }: { request: number }) {
   const bounds = useBounds();
-  const last = useRef({ empty, request });
+  const last = useRef(request);
   useEffect(() => {
-    const was = last.current;
-    last.current = { empty, request };
-    if (was.request !== request || (was.empty && !empty)) bounds.refresh().reset().fit().clip();
-  }, [bounds, empty, request]);
+    if (last.current === request) return;
+    last.current = request;
+    bounds.refresh().reset().fit().clip();
+  }, [bounds, request]);
   return null;
+}
+
+function pointerOf(event: ThreeEvent<PointerEvent | MouseEvent>): Pointer {
+  const zoom = (event.camera as THREE.OrthographicCamera).zoom;
+  return { at: { x: event.point.x * 1000, y: -event.point.z * 1000 }, tolerance: (snapPx * 1000) / zoom };
 }
 
 function pointOnFace(project: Project, mount: Piece["mount"], ray: THREE.Ray): { offset: number; elevation: number } | null {
@@ -191,9 +256,9 @@ function pointOnFace(project: Project, mount: Piece["mount"], ray: THREE.Ray): {
   return hit && frame.toWall(hit.toArray());
 }
 
-const occlude = (event: ThreeEvent<PointerEvent>) => event.stopPropagation();
+const stop = (event: ThreeEvent<PointerEvent | MouseEvent>) => event.stopPropagation();
 
-function WallSolid({ structure, wall }: { structure: WallStructure; wall: Wall }) {
+function WallSolid({ structure, wall, selected, ...handlers }: EventHandlers & { structure: WallStructure; wall: Wall; selected: boolean }) {
   const geometry = useMemo(() => {
     const { positions, indices } = wallMesh(structure, wall);
     const g = new THREE.BufferGeometry();
@@ -204,37 +269,26 @@ function WallSolid({ structure, wall }: { structure: WallStructure; wall: Wall }
   }, [structure, wall]);
   useEffect(() => () => geometry.dispose(), [geometry]);
 
+  const { a, b } = wallEnds(structure, wall);
   return (
-    <mesh geometry={geometry} onPointerOver={occlude} onPointerMove={occlude} onPointerDown={occlude}>
-      <meshLambertMaterial color={colors.wall} {...faceMaterial} />
-      <Edges color={colors.edge} />
+    <mesh geometry={geometry} userData={{ wall: wall.id, from: [a.x, a.y], to: [b.x, b.y], selected }} {...handlers}>
+      <meshLambertMaterial color={selected ? colors.selectedFace : colors.wall} {...faceMaterial} />
+      {selected ? <Edges color={colors.selected} lineWidth={3} /> : <Edges color={colors.edge} />}
     </mesh>
   );
 }
 
-function WallBox({
-  project,
-  wall,
-  side,
-  rect,
-  depth,
-  gap = 0,
-  children,
-  ...handlers
-}: EventHandlers & {
-  project: Project;
-  wall: Wall;
-  side: WallSide;
-  rect: WallRect;
-  depth: number;
-  gap?: number;
-  children: ReactNode;
-}) {
+type BoxProps = EventHandlers & { project: Project; wall: Wall; rect: WallRect; depth: number; userData?: Record<string, unknown>; children: ReactNode };
+
+function WallBox({ side, gap = 0, ...props }: BoxProps & { side: WallSide; gap?: number }) {
+  return <CentredBox {...props} across={sideSign(side) * (props.wall.thickness / 2 + gap + props.depth / 2)} />;
+}
+
+function CentredBox({ project, wall, rect, depth, across = 0, children, ...rest }: BoxProps & { across?: number }) {
   const frame = wallFrame(project, wall);
-  const w = sideSign(side) * (wall.thickness / 2 + gap + depth / 2);
-  const position = frame.point(rect.offset + rect.width / 2, rect.elevation + rect.height / 2, w);
+  const position = frame.point(rect.offset + rect.width / 2, rect.elevation + rect.height / 2, across);
   return (
-    <mesh position={position} rotation={[0, frame.rotationY, 0]} {...handlers}>
+    <mesh position={position} rotation={[0, frame.rotationY, 0]} {...rest}>
       <boxGeometry args={[rect.width / 1000, rect.height / 1000, depth / 1000]} />
       {children}
     </mesh>
@@ -255,5 +309,98 @@ function FloorZone({ polygon }: { polygon: { x: number; y: number }[] }) {
     <mesh geometry={geometry}>
       <meshBasicMaterial color={colors.zone} transparent opacity={0.3} depthWrite={false} side={THREE.DoubleSide} />
     </mesh>
+  );
+}
+
+const panelDepth = { door: 40, window: 10 };
+
+function OpeningPanel({ project, opening, selected, ...handlers }: EventHandlers & { project: Project; opening: Opening; selected: boolean }) {
+  const { kind, wallId, rect } = opening;
+  return (
+    <CentredBox
+      project={project}
+      wall={lookup(project.walls, wallId)}
+      rect={openingRect(opening)}
+      depth={panelDepth[kind]}
+      userData={{ opening: opening.id, kind, wall: wallId, offset: rect.offset, width: rect.width, selected }}
+      {...handlers}
+    >
+      <meshLambertMaterial
+        color={selected ? colors.selected : kind === "door" ? colors.door : colors.glass}
+        transparent={kind === "window"}
+        opacity={kind === "window" ? 0.5 : 1}
+        {...faceMaterial}
+      />
+      <Edges color={selected ? colors.selected : colors.edge} />
+    </CentredBox>
+  );
+}
+
+const lift = 3;
+const markerSize = 80;
+
+function PreviewMarks({ project, preview }: { project: Project; preview: ToolPreview }) {
+  switch (preview.kind) {
+    case "none":
+      return null;
+    case "place":
+      return preview.placement && <PlacementGhost project={project} placed={preview.placement} />;
+    case "wall":
+      return (
+        <>
+          <SnapMark snap={preview.snap} />
+          {preview.segment && <SegmentMark segment={preview.segment} />}
+        </>
+      );
+  }
+}
+
+function SnapMark({ snap }: { snap: Snap }) {
+  const { x, y } = snap.at;
+  const r = markerSize / 2;
+  const at = (dx: number, dy: number) => planToWorld(x + dx, y + dy, lift);
+  const points =
+    snap.kind === "node" ? [at(-r, -r), at(r, -r), at(r, r), at(-r, r), at(-r, -r)] : [at(-r, 0), at(r, 0), at(0, 0), at(0, -r), at(0, r)];
+  return <Line points={points} color={colors.snap} lineWidth={2} depthTest={false} renderOrder={2} userData={{ snap: snap.kind }} />;
+}
+
+function SegmentMark({ segment }: { segment: WallSegment }) {
+  const { start, end, label } = segment;
+  const middle = planToWorld((start.x + end.x) / 2, (start.y + end.y) / 2, lift);
+  return (
+    <>
+      <Line
+        points={[planToWorld(start.x, start.y, lift), planToWorld(end.x, end.y, lift)]}
+        color={colors.selected}
+        lineWidth={2}
+        dashed
+        dashSize={0.06}
+        gapSize={0.04}
+        depthTest={false}
+        renderOrder={2}
+      />
+      <Html position={middle} center zIndexRange={[10, 0]} style={{ pointerEvents: "none" }}>
+        <span data-preview-label className="rounded bg-white/90 px-1 text-xs whitespace-nowrap text-blue-700 shadow-sm">
+          {label}
+        </span>
+      </Html>
+    </>
+  );
+}
+
+function PlacementGhost({ project, placed }: { project: Project; placed: Placement }) {
+  const wall = lookup(project.walls, placed.wallId);
+  const color = placed.problem === null ? colors.selected : colors.problem;
+  const box = { project, wall, rect: placed.rect, userData: { preview: placed.what, problem: placed.problem?.kind ?? null } };
+  const material = <meshBasicMaterial color={color} transparent opacity={0.35} depthWrite={false} />;
+  return placed.what === "zone" ? (
+    <WallBox {...box} side={placed.side} depth={2} gap={2}>
+      {material}
+    </WallBox>
+  ) : (
+    <CentredBox {...box} depth={wall.thickness + 20}>
+      {material}
+      <Edges color={color} />
+    </CentredBox>
   );
 }

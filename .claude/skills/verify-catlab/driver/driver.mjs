@@ -76,9 +76,17 @@ const inspect = () =>
       });
     });
     let walls3d = 0;
+    const scene = { walls: [], openings: [], zones: [], preview: null, snap: null, label: null };
     s.scene.traverse((o) => {
       if (o.isMesh && o.geometry?.type === "BufferGeometry" && o.material?.type === "MeshLambertMaterial") walls3d++;
+      const u = o.userData;
+      if (u.wall !== undefined && u.from) scene.walls.push({ id: u.wall, from: u.from, to: u.to, selected: u.selected });
+      else if (u.opening !== undefined) scene.openings.push({ id: u.opening, kind: u.kind, wall: u.wall, offset: u.offset, width: u.width, selected: u.selected });
+      else if (u.zone !== undefined) scene.zones.push({ id: u.zone, wall: u.wall, side: u.side, offset: u.offset, width: u.width, selected: u.selected });
+      else if (u.preview !== undefined) scene.preview = { what: u.preview, problem: u.problem };
+      else if (u.snap !== undefined) scene.snap = u.snap;
     });
+    scene.label = document.querySelector("[data-preview-label]")?.textContent ?? null;
     const list = document.querySelector('ul[aria-label="Avisos de posicionamento"]');
     const svg = document.querySelector('svg[aria-label="Planta"]');
     const pair = (text) => text.split(",").map(Number);
@@ -111,7 +119,7 @@ const inspect = () =>
       return f.querySelector('[role="radio"][aria-checked="true"]')?.textContent ?? null;
     };
     return {
-      ready: svg?.hasAttribute("viewBox") === true && walls3d === plan.walls.length,
+      ready: walls3d === scene.walls.length && (svg === null || (svg.hasAttribute("viewBox") && walls3d === plan.walls.length)),
       title: document.title,
       tool: document.querySelector('[aria-label="Ferramentas"] [aria-pressed="true"]')?.textContent ?? null,
       status: document.querySelector("[aria-live]")?.textContent ?? null,
@@ -122,6 +130,7 @@ const inspect = () =>
       camera: s.camera.matrixWorld.elements.concat(s.camera.zoom).map((n) => +n.toFixed(3)).join(","),
       warnings: list ? [...list.querySelectorAll("li")].map((li) => li.textContent) : [],
       walls3d,
+      scene,
       plan,
       tree: tree
         ? [...tree.querySelectorAll('[data-slot="tree-item"]')].map((el) => ({
@@ -206,7 +215,7 @@ const planScreen = async (x, y) => {
   if (!at.inside) throw new Error(`plan point (${x}, ${y}) is off-screen; zoom out first with plan-zoom --delta 300`);
   return { x: at.x, y: at.y };
 };
-const planOnly = (snap) => ({ tool: snap.tool, status: snap.status, walls3d: snap.walls3d, plan: snap.plan });
+const planOnly = (snap) => ({ tool: snap.tool, status: snap.status, walls3d: snap.walls3d, scene: snap.scene, plan: snap.plan });
 const shellOnly = ({ camera: _camera, pieces, ...snap }) => ({ ...snap, pieces: pieces.map(({ name, plan_mm, bottom_mm, warning, selected }) => ({ name, plan_mm, bottom_mm, warning, selected })) });
 const exactText = (text) => new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`);
 const parseInPage = (text) =>

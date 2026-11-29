@@ -25,6 +25,8 @@ function context(selection: Selection = null, history = { canUndo: false, canRed
     open: vi.fn(),
     openPalette: vi.fn(),
     fitView: vi.fn(),
+    planShown: false,
+    togglePlan: vi.fn(),
   };
 }
 
@@ -45,6 +47,7 @@ describe("actions", () => {
       "Abrir",
       "Salvar",
       "Enquadrar",
+      "Planta 2D",
       "Adicionar Prateleira",
       "Adicionar Nicho",
       "Adicionar Ponte",
@@ -94,6 +97,7 @@ describe("actions", () => {
     [press("Delete"), "delete"],
     [press("f"), "fit"],
     [press("v"), "tool:select"],
+    [press("p"), "plan"],
     [press("f", { ctrlKey: true }), undefined],
     [press("z"), undefined],
     [press("z", { ctrlKey: true, altKey: true }), undefined],
