@@ -1,0 +1,42 @@
+import { describe, expect, it } from "vitest";
+import { nichoId, ponteId, prateleiraId, starterCatalog } from "../model/catalog";
+import { apply, type Command } from "../model/commands";
+import { nodeId, pieceId, wallId } from "../model/ids";
+import type { Project } from "../model/project";
+import { sampleProject } from "../model/sample";
+import { mm, vec2 } from "../model/units";
+import { addPieceCommand } from "./addPiece";
+
+const p = pieceId("p1");
+const mountOf = (command: Command) => (command.type === "placePiece" ? command.piece.mount : null);
+
+describe("addPieceCommand", () => {
+  it("centres the piece on the room-facing face, 1200 mm up", () => {
+    const command = addPieceCommand(sampleProject, starterCatalog, prateleiraId, wallId("w4"), p);
+    expect(command).toEqual({
+      type: "placePiece",
+      piece: { id: p, typeId: prateleiraId, mount: { wallId: wallId("w4"), side: "left", offset: 1200, elevation: 1200 } },
+    });
+    expect(Object.keys(apply(sampleProject, command).pieces)).toContain("p1");
+  });
+
+  it("faces the room when the walls run clockwise", () => {
+    const clockwise: Project = {
+      ...sampleProject,
+      nodes: { ...sampleProject.nodes, [nodeId("n2")]: { id: nodeId("n2"), at: vec2(0, 3000) }, [nodeId("n4")]: { id: nodeId("n4"), at: vec2(4000, 0) } },
+    };
+    expect(mountOf(addPieceCommand(clockwise, starterCatalog, nichoId, wallId("w1"), p))?.side).toBe("right");
+  });
+
+  it("clamps a piece that does not fit into the wall", () => {
+    const short: Project = {
+      version: 1,
+      nodes: { [nodeId("a")]: { id: nodeId("a"), at: vec2(0, 0) }, [nodeId("b")]: { id: nodeId("b"), at: vec2(800, 0) } },
+      walls: { [wallId("w")]: { id: wallId("w"), a: nodeId("a"), b: nodeId("b"), thickness: mm(150), height: mm(1000) } },
+      openings: {},
+      zones: {},
+      pieces: {},
+    };
+    expect(mountOf(addPieceCommand(short, starterCatalog, ponteId, wallId("w"), p))).toEqual({ wallId: "w", side: "left", offset: 0, elevation: 960 });
+  });
+});
